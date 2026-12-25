@@ -95,6 +95,9 @@ export default async function RootLayout({
       afterSignOutUrl="/"
     >
       <html lang={isSwedish ? "sv" : "en"} suppressHydrationWarning>
+        <head>
+          <script src="/site-i18n.js" />
+        </head>
         <body suppressHydrationWarning
           className={`${geistSans.variable} ${geistMono.variable} ${inter.variable} antialiased`}
         >

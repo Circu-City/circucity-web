@@ -1,14 +1,12 @@
 "use client";
 
 import { useEffect } from "react";
-import { useLanguage } from "@/components/context/LanguageContext";
 
+// Words are swapped only after React has taken over the page (see public/site-i18n.js).
 export default function Translator() {
-  const { language } = useLanguage();
-
   useEffect(() => {
-    document.documentElement.lang = language === "SE" ? "sv" : "en";
-  }, [language]);
+    window.siteI18n?.start();
+  }, []);
 
   return null;
 }

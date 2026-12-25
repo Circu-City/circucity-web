@@ -171,3 +171,6 @@
     @apply bg-background text-foreground;
   }
 }
+
+/* Held for under a second while a visitor's language loads (public/site-i18n.js). */
+.cc-i18n-wait body { opacity: 0; }

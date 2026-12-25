@@ -4,12 +4,13 @@ import { useState, Suspense } from 'react';
 import Link from 'next/link';
 import Image from 'next/image';
 import { useSearchParams, usePathname } from 'next/navigation';
-import { User, Heart, ShoppingBag, Package, Leaf, Globe, ChevronDown, Menu, X } from 'lucide-react';
+import { User, Heart, ShoppingBag, Package, Leaf, Menu, X } from 'lucide-react';
 import { SignInButton, SignedIn, SignedOut, UserButton } from '@clerk/nextjs';
 import { CartButton } from '@/components/cart/CartButton';
 import { SearchBar } from '@/components/layout/SearchBar';
 import { NotificationBell } from '@/components/notifications/NotificationBell';
 import { useLanguage } from '@/components/context/LanguageContext';
+import { LanguagePicker } from '@/components/layout/LanguagePicker';
 
 const NAV_CATEGORIES = [
   { name: 'Books & Textbooks', slug: 'Books & Textbooks' },
@@ -65,7 +66,7 @@ function CategoryNav() {
 
 export function Header({ isAdmin = false, isSeller = false, hideNavigation = false }: { isAdmin?: boolean; isSeller?: boolean; hideNavigation?: boolean }) {
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
-  const { language, setLanguage, t } = useLanguage();
+  const { t } = useLanguage();
 
   return (
     <header className="bg-white shadow-sm sticky top-0 z-50">
@@ -76,6 +77,7 @@ export function Header({ isAdmin = false, isSeller = false, hideNavigation = fal
               <Leaf className="w-4 h-4" />
               <span className="text-sm">{t('free_shipping')}</span>
             </div>
+            <LanguagePicker compact className="md:hidden text-sm" />
             <div className="hidden md:flex items-center gap-4 text-sm">
               <Link href="/mdu" className="hover:text-[#F4D35E] transition-colors font-semibold">{t('mdu_pilot')}</Link>
               <Link href="/swap" className="hover:text-[#F4D35E] transition-colors">{t('swap_market')}</Link>
@@ -83,16 +85,7 @@ export function Header({ isAdmin = false, isSeller = false, hideNavigation = fal
               <Link href="/dashboard/buyer" className="hover:text-[#F4D35E] transition-colors">{t('track_impact')}</Link>
               {!isSeller && <Link href="/become-seller" className="hover:text-[#F4D35E] transition-colors">{t('become_seller')}</Link>}
               <Link href="/leaderboard" className="hover:text-[#F4D35E] transition-colors">{t('leaderboard')}</Link>
-              <button
-                type="button"
-                onClick={() => setLanguage(language === 'EN' ? 'SE' : 'EN')}
-                aria-label="Switch language"
-                className="flex items-center gap-1 cursor-pointer hover:text-[#F4D35E] transition-colors pl-4 border-l border-white/20"
-              >
-                <Globe className="w-4 h-4" />
-                <span>{language === 'SE' ? 'SE / SV' : 'SE / EN'}</span>
-                <ChevronDown className="w-3 h-3" />
-              </button>
+              <LanguagePicker className="hover:text-[#F4D35E] transition-colors pl-4 border-l border-white/20" />
             </div>
           </div>
         </div>
