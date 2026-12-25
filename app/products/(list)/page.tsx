@@ -1,3 +1,4 @@
+import { normalizeConditions } from '@/lib/listing-rules';
 import { Metadata } from "next";
 
 // Force dynamic rendering (requires database access)
@@ -61,9 +62,7 @@ export default async function ProductsPage(props: {
         ? (Array.isArray(searchParams.category) ? searchParams.category : [searchParams.category])
         : undefined;
 
-    const conditionFilter = searchParams.condition
-        ? (Array.isArray(searchParams.condition) ? searchParams.condition : [searchParams.condition])
-        : undefined;
+    const conditionFilter = normalizeConditions(searchParams?.condition);
 
     const minPrice = searchParams.minPrice ? Number(searchParams.minPrice) : undefined;
     const maxPrice = searchParams.maxPrice ? Number(searchParams.maxPrice) : undefined;
@@ -90,7 +89,7 @@ export default async function ProductsPage(props: {
             }
         }),
         ...(conditionFilter && conditionFilter.length > 0 && {
-            condition: { in: conditionFilter as any } // Cast as any to avoid strict enum typing issues in WhereInput
+            condition: { in: conditionFilter } // Cast as any to avoid strict enum typing issues in WhereInput
         }),
         ...(minPrice !== undefined || maxPrice !== undefined ? {
             price: {

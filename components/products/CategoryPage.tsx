@@ -1,3 +1,4 @@
+import { normalizeConditions } from '@/lib/listing-rules';
 import { Suspense } from 'react';
 import prisma from '@/lib/prisma';
 import { ProductCard } from '@/components/products/ProductCard';
@@ -38,9 +39,7 @@ async function getCategoryProducts(categorySlug: string, searchParams?: Category
     }
 
     // Process search params
-    const conditionFilter = searchParams?.condition
-        ? (Array.isArray(searchParams.condition) ? searchParams.condition : [searchParams.condition])
-        : undefined;
+    const conditionFilter = normalizeConditions(searchParams?.condition);
 
     const minPrice = searchParams?.minPrice ? Number(searchParams.minPrice) : undefined;
     const maxPrice = searchParams?.maxPrice ? Number(searchParams.maxPrice) : undefined;
@@ -57,7 +56,7 @@ async function getCategoryProducts(categorySlug: string, searchParams?: Category
         categoryId: category.id,
         status: 'ACTIVE',
         ...(conditionFilter && conditionFilter.length > 0 && {
-            condition: { in: conditionFilter as any }
+            condition: { in: conditionFilter }
         }),
         ...(minPrice !== undefined || maxPrice !== undefined ? {
             price: {

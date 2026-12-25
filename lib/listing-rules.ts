@@ -31,3 +31,11 @@ export function isAllowedListingImage(url: string): boolean {
 export function shopCanSell(status: string): boolean {
   return status !== 'SUSPENDED' && status !== 'REJECTED';
 }
+
+const CONDITION_VALUES = ['NEW', 'LIKE_NEW', 'REFURBISHED', 'GOOD', 'FAIR', 'POOR'] as const;
+
+/** Filter links use labels such as "like-new"; unknown values are ignored instead of crashing the page. */
+export function normalizeConditions(value: string | string[] | undefined): (typeof CONDITION_VALUES)[number][] {
+  const wanted = (Array.isArray(value) ? value : value ? [value] : []).map(v => v.trim().toUpperCase().replace(/[\s-]+/g, '_'));
+  return CONDITION_VALUES.filter(c => wanted.includes(c));
+}
