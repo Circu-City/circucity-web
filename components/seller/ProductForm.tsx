@@ -223,7 +223,6 @@ export function ProductForm({ action, initialData, submitLabel, onSuccess, redir
                             Status
                         </label>
                         <Select
-                            name="status"
                             value={selectedStatus}
                             onValueChange={(val: any) => setSelectedStatus(val)}
                         >
@@ -237,6 +236,7 @@ export function ProductForm({ action, initialData, submitLabel, onSuccess, redir
                                 <SelectItem value="SOLD">Sold</SelectItem>
                             </SelectContent>
                         </Select>
+                        <input type="hidden" name="status" value={selectedStatus} />
                     </div>
                 </div>
 

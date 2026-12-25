@@ -262,6 +262,9 @@ export async function updateProduct(
     if (!product || product.shop.ownerId !== userId) {
         return { message: "Product not found or unauthorized." };
     }
+    if (product.status === "ARCHIVED") {
+        return { message: "This listing was deleted. Please create a new one." };
+    }
 
     if (!shopCanSell(product.shop.status)) {
         return { message: "Your shop cannot publish listings. Please contact support." };

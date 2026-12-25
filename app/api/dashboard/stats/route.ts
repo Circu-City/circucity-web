@@ -162,7 +162,7 @@ export async function GET() {
             return {
                 id: `#${order.id.slice(-4).toUpperCase()}`,
                 items: `${itemCount} item${itemCount !== 1 ? 's' : ''}`,
-                total: `$${orderTotal.toFixed(2)}`,
+                total: `${orderTotal.toFixed(2)} kr`,
                 date: new Date(order.createdAt).toLocaleDateString('en-US', {
                     month: 'short',
                     day: 'numeric',

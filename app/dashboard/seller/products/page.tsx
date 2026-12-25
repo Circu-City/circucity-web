@@ -46,6 +46,7 @@ export default async function ProductsPage(props: {
 
     const products = await prisma.product.findMany({
         where: {
+            status: { not: 'ARCHIVED' }, // archived = deleted by the seller
             shopId: shop.id,
             name: {
                 contains: query,
@@ -123,7 +124,7 @@ export default async function ProductsPage(props: {
                                                 ? 'bg-green-100 text-green-700'
                                                 : 'bg-gray-100 text-gray-600'
                                                 }`}>
-                                                {product.inventory > 0 ? 'Active' : 'Draft'}
+                                                {{ ACTIVE: product.inventory > 0 ? 'Active' : 'Out of stock', DRAFT: 'Draft', OUT_OF_STOCK: 'Out of stock', SOLD: 'Sold', ARCHIVED: 'Deleted' }[product.status]}
                                             </span>
                                         </td>
                                         <td className="py-4 px-4 text-sm font-medium text-[#2D5F3F]">
