@@ -103,8 +103,9 @@ export async function GET(
 
         // Update order status if delivered
         if (mappedStatus === 'DELIVERED') {
-            await prisma.order.update({
-                where: { id: shipment.orderId },
+            // Never bring a cancelled, refunded or disputed order back to life.
+            await prisma.order.updateMany({
+                where: { id: shipment.orderId, status: { in: ['PAID', 'SHIPPED'] } },
                 data: { status: 'DELIVERED' },
             });
         }

@@ -3,7 +3,8 @@
 import { auth, currentUser } from "@clerk/nextjs/server";
 import prisma from "@/lib/prisma";
 import { classifyTypeFromText } from "@/lib/complementary-pairings";
-import { searchEmissionFactors, estimateEmissions } from "@/lib/climatiq";
+import { estimateCo2Saved } from "@/lib/co2";
+import { isAllowedListingImage, shopCanSell } from "@/lib/listing-rules";
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { writeFile, mkdir } from 'fs/promises';
@@ -67,7 +68,7 @@ const PRODUCT_STATUSES = ['ACTIVE', 'DRAFT', 'OUT_OF_STOCK', 'SOLD'] as const;
 
 /** Server-side bounds so a seller cannot post a 0 price, negative stock or megabyte text. */
 function validateProductFields(f: { name: string; description: string; price: number; inventory: number; weight: number; category: string }): string | null {
-    if (f.name.trim().length < 2 || f.name.length > 120) return "Product name must be 2 to 120 characters.";
+    if (f.name.trim().length < 2 || f.name.length > 150) return "Product name must be 2 to 150 characters.";
     if (f.description.length > 5000) return "Description is too long (max 5000 characters).";
     if (!Number.isFinite(f.price) || f.price < 1 || f.price > 1000000) return "Price must be between 1 and 1,000,000.";
     if (!Number.isInteger(f.inventory) || f.inventory < 0 || f.inventory > 10000) return "Stock must be a whole number between 0 and 10,000.";
@@ -79,8 +80,7 @@ function validateProductFields(f: { name: string; description: string; price: nu
 async function saveImageFromBase64(dataUrl: string): Promise<string> {
     if (!dataUrl) return '';
     if (!dataUrl.startsWith('data:image/')) {
-        // Only our own upload URLs are trusted; arbitrary external URLs are dropped.
-        return dataUrl.startsWith('/api/uploads?file=') && dataUrl.length < 200 ? dataUrl : '';
+        return isAllowedListingImage(dataUrl) ? dataUrl : '';
     }
     try {
         const matches = dataUrl.match(/^data:image\/(\w+);base64,(.+)$/);
@@ -129,7 +129,6 @@ export async function createProduct(prevState: ProductState, formData: FormData)
     const inventory = parseInt(formData.get("inventory") as string);
     const categoryName = formData.get("category") as string;
     const imageUrl = await saveImageFromBase64(formData.get("imageUrl") as string);
-    const co2Saved = 0.0; // never trust the client: CO2 is always computed on the server
     const weight = parseFloat(formData.get("weight") as string);
 
     console.log("Create Product Action Recieved:", {
@@ -177,50 +176,11 @@ export async function createProduct(prevState: ProductState, formData: FormData)
         }
     }
 
-    let finalCo2Saved = co2Saved;
-
-    // Automatic Fallback: Calculate CO2 if not provided
-    if (finalCo2Saved === 0) {
-        try {
-            // 1. Find best emission factor
-            let factors = await searchEmissionFactors(`${categoryName} ${name}`);
-            if (factors.length === 0) factors = await searchEmissionFactors(categoryName);
-
-            // 2. Estimate
-            if (factors.length > 0) {
-                // Prefer weight-based
-                let factor = factors.find(f => f.unit_type === 'Weight') || factors[0];
-
-                const weightVal = parseFloat(formData.get("weight") as string);
-
-                if (weightVal && !isNaN(weightVal)) {
-                    // Check if factor is weight based, otherwise we can't really estimate using weight unless we have price context which we do
-                    // But for simplicity in this fallback, we might struggle if it's Money based.
-                    // Let's rely on factor unit type.
-                    let unit = 'kg';
-                    let amount = weightVal;
-
-                    if (factor.unit_type === 'Money') {
-                        // If we only found a money factor, use price
-                        // We use basePrice here as that reflects the goods value better than the marked up price? 
-                        if (!isNaN(basePrice)) {
-                            amount = basePrice;
-                            unit = 'SEK'; // Changed to SEK
-                        }
-                    }
-
-                    const estimate = await estimateEmissions(factor.id, amount, unit, factor.unit_type);
-                    if (estimate) {
-                        // 90% savings assumption for used goods
-                        finalCo2Saved = estimate.co2e * 0.9;
-                    }
-                }
-            }
-        } catch (error) {
-            console.error("Auto-calculation failed:", error);
-            // Continue without crashing, just saving 0
-        }
+    if (!shopCanSell(shop.status)) {
+        return { message: "Your shop cannot publish listings. Please contact support." };
     }
+
+    const finalCo2Saved = await estimateCo2Saved({ name, description, category: categoryName, weight });
 
     try {
         // 2. Find or Create Category
@@ -276,7 +236,6 @@ export async function updateProduct(
     const inventory = parseInt(formData.get("inventory") as string);
     const categoryName = formData.get("category") as string;
     const imageUrl = await saveImageFromBase64(formData.get("imageUrl") as string);
-    const co2Saved = 0.0; // never trust the client: CO2 is always computed on the server
     const weight = parseFloat(formData.get("weight") as string);
     const statusRaw = formData.get("status") as string;
     const status = ((PRODUCT_STATUSES as readonly string[]).includes(statusRaw) ? statusRaw : "ACTIVE") as "ACTIVE" | "DRAFT" | "OUT_OF_STOCK" | "SOLD";
@@ -297,55 +256,30 @@ export async function updateProduct(
     // Verify ownership
     const product = await prisma.product.findUnique({
         where: { id },
-        include: { shop: true }
+        include: { shop: true, category: true }
     });
 
     if (!product || product.shop.ownerId !== userId) {
         return { message: "Product not found or unauthorized." };
     }
 
-    let finalCo2Saved = co2Saved;
-
-    // Recalculate CO2 if weight/category changed and no manual override provided (logic similar to create)
-    // For now, rely on what's passed or keep existing if 0?
-    // If co2Saved is 0 (meaning frontend didn't calc), and we have weight, maybe try to calc?
-    // Or just trust the form data. If 0, it updates to 0.
-
-    // If user didn't trigger calc in frontend, let's try to preserve existing if seemingly unchanged?
-    // But detecting "unchanged" is hard. Let's try to calc if 0, like in create.
-    if (finalCo2Saved === 0) {
-        try {
-            let factors = await searchEmissionFactors(`${categoryName} ${name}`);
-            if (factors.length === 0) factors = await searchEmissionFactors(categoryName);
-
-            if (factors.length > 0) {
-                let factor = factors.find(f => f.unit_type === 'Weight') || factors[0];
-                const weightVal = parseFloat(formData.get("weight") as string);
-
-                // Logic sync with createProduct
-                if (weightVal && !isNaN(weightVal)) {
-                    let unit = 'kg';
-                    let amount = weightVal;
-
-                    if (factor.unit_type === 'Money') {
-                        if (!isNaN(basePrice)) {
-                            amount = basePrice;
-                            unit = 'SEK'; // Changed to SEK
-                        }
-                    }
-
-                    const estimate = await estimateEmissions(factor.id, amount, unit, factor.unit_type);
-                    if (estimate) {
-                        finalCo2Saved = estimate.co2e * 0.9;
-                    }
-                }
-            }
-        } catch (error) {
-            console.error("Auto-calculation failed during update:", error);
-        }
+    if (!shopCanSell(product.shop.status)) {
+        return { message: "Your shop cannot publish listings. Please contact support." };
     }
 
-    if (finalCo2Saved === 0) finalCo2Saved = Number((product as any).co2Saved) || 0;
+    // Keep the stored figure unless something it depends on changed.
+    const co2InputsChanged = Number(product.weight || 0) !== (weight || 0) || product.category?.name !== categoryName;
+    const finalCo2Saved = co2InputsChanged
+        ? await estimateCo2Saved({ name, description, category: categoryName, weight })
+        : Number(product.co2Saved) || 0;
+
+    // An edit must never lose a photo: keep whatever is stored unless a valid new one was sent.
+    const currentImages = Array.isArray(product.images) ? (product.images as string[]) : [];
+    const submittedImage = (formData.get("imageUrl") as string) || '';
+    if (submittedImage && !imageUrl && submittedImage !== currentImages[0]) {
+        return { message: "That photo could not be used. Please upload a JPG, PNG, WebP or GIF under 8 MB." };
+    }
+    const nextImages = imageUrl ? [imageUrl] : (submittedImage ? currentImages : []);
 
     try {
         await prisma.product.update({
@@ -358,7 +292,7 @@ export async function updateProduct(
                 status,
                 co2Saved: finalCo2Saved,
                 weight: weight && !isNaN(weight) ? weight : null,
-                images: imageUrl ? [imageUrl] : [], // Overwrites images list with single image for now
+                images: nextImages,
                 category: {
                     connect: { name: categoryName }
                 }

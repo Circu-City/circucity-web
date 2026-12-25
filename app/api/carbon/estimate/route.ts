@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { auth } from '@clerk/nextjs/server';
 import { searchEmissionFactors, estimateEmissions } from '@/lib/climatiq';
+import { getFallbackFactor } from '@/lib/co2';
 
 const MATERIALS = [
     'cotton', 'polyester', 'nylon', 'wool', 'silk', 'leather', 'denim', 'linen',
@@ -8,68 +9,11 @@ const MATERIALS = [
     'ceramic', 'paper', 'cardboard', 'rubber', 'silicone', 'electronics'
 ];
 
-const FALLBACK_FACTORS: Record<string, number> = {
-    // Categories (kg CO2e per kg)
-    'Clothing': 15.0,
-    'Electronics': 50.0,
-    'Furniture': 2.5,
-    'Home & Garden': 3.0,
-    'Toys': 4.0,
-    'Books': 1.0,
-    'Sports': 8.0,
-    'Beauty': 5.0,
-
-    // Materials (kg CO2e per kg)
-    'cotton': 8.3,
-    'polyester': 14.2,
-    'nylon': 18.0,
-    'wool': 13.9,
-    'silk': 20.0,
-    'leather': 40.0, // High impact
-    'denim': 12.0,
-    'linen': 4.5,
-    'wood': 0.5,
-    'bamboo': 0.2, // Very low impact
-    'metal': 8.0,
-    'steel': 1.8,
-    'aluminum': 12.0,
-    'copper': 3.5,
-    'plastic': 3.5,
-    'glass': 0.9,
-    'ceramic': 0.7,
-    'paper': 0.9,
-    'cardboard': 0.8,
-    'rubber': 2.5,
-    'silicone': 3.0,
-    'electronics': 45.0
-};
-
 function extractAttributes(text: string): string {
     if (!text) return '';
     const lowerText = text.toLowerCase();
     const found = MATERIALS.filter(m => lowerText.includes(m));
     return found.join(' ');
-}
-
-function getFallbackFactor(category: string, description: string): { factor: number, source: string } {
-    const text = (category + ' ' + description).toLowerCase();
-
-    // Check materials first (more specific)
-    for (const [key, value] of Object.entries(FALLBACK_FACTORS)) {
-        if (text.includes(key.toLowerCase()) && key !== 'Clothing') { // Avoid generic 'clothing' if specific material exists? actually key != category is better
-            // If the key is 'cotton' and text includes 'cotton', we match.
-            return { factor: value, source: `Fallback - Material: ${key}` };
-        }
-    }
-
-    // Check category matches
-    for (const [key, value] of Object.entries(FALLBACK_FACTORS)) {
-        if (category.toLowerCase().includes(key.toLowerCase())) {
-            return { factor: value, source: `Fallback - Category: ${key}` };
-        }
-    }
-
-    return { factor: 5.0, source: 'Fallback - Generic Average' }; // Generic fallback
 }
 
 export async function POST(req: NextRequest) {

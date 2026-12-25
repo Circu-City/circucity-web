@@ -10,11 +10,13 @@ export async function ensureCurrentUser(userId: string) {
   const clerkUser = await currentUser();
   if (!clerkUser || clerkUser.id !== userId) return null;
 
-  const primaryEmail = clerkUser.emailAddresses.find(
+  const primary = clerkUser.emailAddresses.find(
     (address) => address.id === clerkUser.primaryEmailAddressId,
-  )?.emailAddress || clerkUser.emailAddresses[0]?.emailAddress;
+  ) || clerkUser.emailAddresses[0];
 
-  if (!primaryEmail) return null;
+  // Accounts are matched by email, so only an address Clerk has verified may be used.
+  if (!primary || primary.verification?.status !== 'verified') return null;
+  const primaryEmail = primary.emailAddress;
 
   let pilotCookie: string | null = null;
   try {

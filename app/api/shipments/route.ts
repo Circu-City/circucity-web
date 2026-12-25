@@ -57,6 +57,33 @@ export async function POST(request: NextRequest) {
             );
         }
 
+        const orderShops = await prisma.shop.findMany({
+            where: { products: { some: { orderItems: { some: { orderId: order.id } } } } },
+            select: { id: true, ownerId: true },
+        });
+        if (userRole.role !== 'ADMIN' && !orderShops.some(s => s.ownerId === userId)) {
+            return NextResponse.json({ error: 'Order not found' }, { status: 404 });
+        }
+
+        // PAID, or SHIPPED when another shop in the same order has already sent its part.
+        const activeShipments = await prisma.shipment.count({
+            where: { orderId: order.id, status: { notIn: ['CANCELLED', 'RETURNED', 'FAILED_DELIVERY'] } },
+        });
+        if (!['PAID', 'SHIPPED'].includes(order.status) || activeShipments >= Math.max(1, orderShops.length)) {
+            return NextResponse.json({ error: 'This order is not waiting to be shipped' }, { status: 409 });
+        }
+        if (order.shippingAddressLine1 === 'LOCAL PICKUP') {
+            return NextResponse.json({ error: 'This order is a local pickup and needs no label' }, { status: 400 });
+        }
+        if (!senderInfo?.name || !senderInfo?.address || !senderInfo?.city || !senderInfo?.postalCode) {
+            return NextResponse.json({ error: 'Please fill in your full sender address' }, { status: 400 });
+        }
+        for (const [label, value, max] of [['Weight', weight, 70], ['Length', length, 300], ['Width', width, 300], ['Height', height, 300]] as const) {
+            if (value !== undefined && value !== null && !(Number(value) > 0 && Number(value) <= max)) {
+                return NextResponse.json({ error: `${label} must be between 0 and ${max}` }, { status: 400 });
+            }
+        }
+
         if (
             !order.shippingName ||
             !order.shippingAddressLine1 ||
@@ -75,7 +102,7 @@ export async function POST(request: NextRequest) {
             select: { id: true }
         });
 
-        if (!shop) {
+        if (!shop && userRole.role !== 'ADMIN') {
             return NextResponse.json({ error: 'Shop not found' }, { status: 404 });
         }
 

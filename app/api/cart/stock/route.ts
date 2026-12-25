@@ -3,8 +3,9 @@ import prisma from "@/lib/prisma";
 
 export async function POST(req: NextRequest) {
     try {
-        const { ids } = await req.json();
-        if (!Array.isArray(ids) || ids.length === 0) {
+        const body = await req.json();
+        const ids = Array.isArray(body.ids) ? body.ids.filter((id: unknown): id is string => typeof id === 'string').slice(0, 100) : [];
+        if (ids.length === 0) {
             return NextResponse.json({ stock: {} });
         }
         const products = await prisma.product.findMany({

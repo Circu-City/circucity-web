@@ -3,20 +3,8 @@ import { auth } from '@clerk/nextjs/server';
 import prisma from '@/lib/prisma';
 import { classifyTypeFromText } from '@/lib/complementary-pairings';
 import { ensureCurrentUser } from '@/lib/ensure-user';
-
-const CATEGORIES = [
-  'Books & Textbooks',
-  'Furniture',
-  'Household & Kitchen',
-  'Electronics',
-  'Sustainable Fashion',
-  'Eco Home',
-  'Green Gadgets',
-  'Recycled Items',
-  'Skincare',
-  'General',
-  'Bag',
-];
+import { estimateCo2Saved } from '@/lib/co2';
+import { isAllowedListingImage, normalizeCategory, shopCanSell } from '@/lib/listing-rules';
 
 // The listing form offers labels that are not all values of the ProductCondition enum.
 const CONDITIONS: Record<string, 'NEW' | 'LIKE_NEW' | 'REFURBISHED' | 'GOOD' | 'FAIR' | 'POOR'> = {
@@ -39,7 +27,7 @@ export async function POST(req: NextRequest) {
       return fail('Invalid JSON body');
     }
 
-    const { description, price, inventory, category, imageUrl, co2Saved, weight, condition, attributes, aiRawResponse, aiSuggestedPriceSek } = body;
+    const { description, price, inventory, category, imageUrl, weight, condition, attributes, aiRawResponse, aiSuggestedPriceSek } = body;
 
     const name = typeof body.name === 'string' ? body.name.trim() : '';
     if (!name) return fail('Name is required');
@@ -52,7 +40,7 @@ export async function POST(req: NextRequest) {
     if (!Number.isInteger(inventoryValue) || inventoryValue < 1 || inventoryValue > 1000) return fail('Inventory must be between 1 and 1000');
 
     const image = typeof imageUrl === 'string' ? imageUrl.trim() : '';
-    if (image && !image.startsWith('/api/uploads?file=') && !image.startsWith('https://')) return fail('Invalid image address');
+    if (image && !isAllowedListingImage(image)) return fail('Please upload your photo instead of pasting a link to another site');
 
     const user = await ensureCurrentUser(userId);
     if (!user) return fail('Your account is not ready yet. Please sign out and in again.', 409);
@@ -62,15 +50,16 @@ export async function POST(req: NextRequest) {
       const shopName = user.name ? `${user.name}'s Shop` : 'My Shop';
       shop = await prisma.shop.create({ data: { ownerId: userId, name: shopName, status: 'ACTIVE' } });
     }
-    if (shop.status === 'SUSPENDED' || shop.status === 'REJECTED') return fail('Your shop cannot publish listings. Please contact support.', 403);
+    if (!shopCanSell(shop.status)) return fail('Your shop cannot publish listings. Please contact support.', 403);
     if (user.role === 'BUYER') await prisma.user.update({ where: { id: userId }, data: { role: 'SELLER' } });
 
-    const categoryName = CATEGORIES.includes(category) ? category : 'General';
+    const categoryName = normalizeCategory(category);
     const productDescription = (typeof description === 'string' && description.trim() ? description.trim() : name).slice(0, 5000);
     const aiAttributes: Record<string, string> = attributes && typeof attributes === 'object' ? attributes : {};
     const type = aiAttributes.type || aiAttributes.Type || classifyTypeFromText(name, productDescription, categoryName);
     const weightValue = Number(weight);
-    const co2Value = Number(co2Saved);
+    if (Number.isFinite(weightValue) && weightValue > 1000) return fail('Weight must be 1000 kg or less');
+    const co2Value = await estimateCo2Saved({ name, description: productDescription, category: categoryName, weight: weightValue > 0 ? weightValue : null });
 
     await prisma.product.create({
       data: {
@@ -79,7 +68,7 @@ export async function POST(req: NextRequest) {
         price: priceValue,
         inventory: inventoryValue,
         status: 'ACTIVE',
-        co2Saved: Number.isFinite(co2Value) && co2Value > 0 ? co2Value : 0,
+        co2Saved: co2Value,
         weight: Number.isFinite(weightValue) && weightValue > 0 ? weightValue : null,
         condition: CONDITIONS[condition] || 'GOOD',
         images: image ? [image] : [],

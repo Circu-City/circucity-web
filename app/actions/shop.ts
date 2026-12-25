@@ -1,5 +1,6 @@
 'use server';
 
+import { ensureCurrentUser } from '@/lib/ensure-user';
 import { auth, currentUser, clerkClient } from "@clerk/nextjs/server";
 import prisma from "@/lib/prisma";
 import { revalidatePath } from "next/cache";
@@ -19,7 +20,6 @@ export async function registerShop(formData: FormData): Promise<RegisterShopStat
     }
 
     const userId = user.id;
-    const userEmail = user.emailAddresses[0]?.emailAddress;
 
     // Parse Form Data
     const shopName = formData.get("shopName") as string;
@@ -44,6 +44,12 @@ export async function registerShop(formData: FormData): Promise<RegisterShopStat
     }
 
     try {
+        // Finds or links the local account by its verified email; never renames someone else's.
+        const localUser = await ensureCurrentUser(userId);
+        if (!localUser) {
+            return { success: false, message: "Please verify your email address first, then try again." };
+        }
+
         // Check if user already has a shop
         const existingShop = await prisma.shop.findUnique({
             where: { ownerId: userId },
@@ -57,44 +63,10 @@ export async function registerShop(formData: FormData): Promise<RegisterShopStat
             };
         }
 
-        // Database Operations: Upsert User & Create Shop
+        // Database Operations: Set role & Create Shop
+        const newRole = localUser.role === 'ADMIN' ? 'ADMIN' : 'SELLER';
         await prisma.$transaction(async (tx: any) => {
-            const safeEmail = userEmail || `no-email-${userId}@circucity.com`;
-
-            // Check if user already exists by email (e.g. from seed script or desynced Clerk ID)
-            const userWithEmail = await tx.user.findUnique({ where: { email: safeEmail } });
-
-            if (userWithEmail && userWithEmail.id !== userId) {
-                // Never take over an account that has real activity; only archive empty leftovers (seed / desynced rows).
-                const [theirShop, theirOrders] = await Promise.all([
-                    tx.shop.count({ where: { ownerId: userWithEmail.id } }),
-                    tx.order.count({ where: { userId: userWithEmail.id } }),
-                ]);
-                if (theirShop > 0 || theirOrders > 0) {
-                    throw new Error('EMAIL_IN_USE');
-                }
-                await tx.user.update({
-                    where: { id: userWithEmail.id },
-                    data: {
-                        email: `${Date.now()}-archived-${userWithEmail.email}`
-                    }
-                });
-            }
-
-            // Safely upsert using the known unique Clerk ID, since the email is now guaranteed to be free
-            await tx.user.upsert({
-                where: { id: userId },
-                create: {
-                    id: userId,
-                    email: safeEmail,
-                    role: 'SELLER',
-                    name: `${user.firstName || ''} ${user.lastName || ''}`.trim() || user.username || 'User',
-                    image: user.imageUrl || null,
-                },
-                update: {
-                    role: 'SELLER'
-                }
-            });
+            await tx.user.update({ where: { id: userId }, data: { role: newRole } });
 
             // 2. Create the Shop
             await tx.shop.create({
@@ -115,7 +87,7 @@ export async function registerShop(formData: FormData): Promise<RegisterShopStat
         const client = await clerkClient();
         await client.users.updateUserMetadata(userId, {
             publicMetadata: {
-                role: 'SELLER'
+                role: newRole
             }
         });
 
@@ -125,12 +97,9 @@ export async function registerShop(formData: FormData): Promise<RegisterShopStat
 
     } catch (error) {
         console.error("Failed to register shop:", error);
-        if (error instanceof Error && error.message === 'EMAIL_IN_USE') {
-            return { success: false, message: "An account with this email already exists. Please sign in with your original method or contact support." };
-        }
         return {
             success: false,
-            message: "Failed to register shop. Please try again. " + (error instanceof Error ? error.message : "")
+            message: "Failed to register shop. Please try again."
         };
     }
 }

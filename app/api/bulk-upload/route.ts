@@ -1,6 +1,8 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { auth } from '@clerk/nextjs/server';
 import prisma from '@/lib/prisma';
+import { fallbackCo2Saved } from '@/lib/co2';
+import { isAllowedListingImage, normalizeCategory, shopCanSell } from '@/lib/listing-rules';
 
 interface ParseError { row: number; field: string; message: string; }
 
@@ -39,11 +41,8 @@ function parseCSV(text: string): { headers: string[]; rows: string[][]; errors: 
   return { headers, rows, errors };
 }
 
-async function upsertCategory(name: string) {
-  const existing = await prisma.category.findUnique({ where: { name } });
-  if (existing) return existing;
-  return prisma.category.create({ data: { name } });
-}
+const MAX_BYTES = 1024 * 1024;
+const MAX_ROWS = 500;
 
 export async function POST(req: NextRequest) {
   try {
@@ -53,13 +52,19 @@ export async function POST(req: NextRequest) {
     const shop = await prisma.shop.findUnique({ where: { ownerId: userId } });
     if (!shop) return NextResponse.json({ error: 'No shop found. Create a shop first.' }, { status: 400 });
 
+    if (!shopCanSell(shop.status)) return NextResponse.json({ error: 'Your shop cannot publish listings. Please contact support.' }, { status: 403 });
+
     const formData = await req.formData();
     const file = formData.get('file') as File | null;
     if (!file) return NextResponse.json({ error: 'No file uploaded' }, { status: 400 });
 
+    if (typeof file === 'string' || file.size > MAX_BYTES) return NextResponse.json({ error: 'Please upload a CSV file under 1 MB' }, { status: 400 });
+
     const text = await file.text();
     const { headers, rows, errors } = parseCSV(text);
     if (errors.length > 0) return NextResponse.json({ error: errors[0].message, errors }, { status: 400 });
+
+    if (rows.length > MAX_ROWS) return NextResponse.json({ error: `Please upload at most ${MAX_ROWS} rows at a time` }, { status: 400 });
 
     const nameIdx = headers.indexOf('name');
     const priceIdx = headers.indexOf('price');
@@ -68,7 +73,6 @@ export async function POST(req: NextRequest) {
     const stockIdx = headers.indexOf('stock');
     const weightIdx = headers.indexOf('weight');
     const imageIdx = headers.indexOf('image_url');
-    const co2Idx = headers.indexOf('co2_saved');
 
     const created: any[] = [];
     const rowErrors: ParseError[] = [];
@@ -80,29 +84,33 @@ export async function POST(req: NextRequest) {
       const priceRaw = row[priceIdx]?.trim();
 
       if (!name) { rowErrors.push({ row: rowNum, field: 'name', message: 'Name is required' }); continue; }
-      if (!priceRaw || isNaN(Number(priceRaw))) { rowErrors.push({ row: rowNum, field: 'price', message: 'Invalid price' }); continue; }
+      if (name.length > 150) { rowErrors.push({ row: rowNum, field: 'name', message: 'Name is too long (150 characters max)' }); continue; }
+      if (!priceRaw || !(Number(priceRaw) > 0) || Number(priceRaw) > 1_000_000) { rowErrors.push({ row: rowNum, field: 'price', message: 'Invalid price' }); continue; }
 
       const price = Math.round(Number(priceRaw) * 100) / 100;
-      const description = row[descIdx]?.trim() || '';
-      const categoryName = row[catIdx]?.trim() || 'General';
-      const stock = parseInt(row[stockIdx]?.trim() || '10') || 10;
-      const weight = parseFloat(row[weightIdx]?.trim() || '0.5') || 0.5;
+      const description = (row[descIdx]?.trim() || name).slice(0, 5000);
+      const categoryName = normalizeCategory(row[catIdx]);
+      const stock = Number(row[stockIdx]?.trim() || '1');
+      if (!Number.isInteger(stock) || stock < 1 || stock > 1000) { rowErrors.push({ row: rowNum, field: 'stock', message: 'Stock must be between 1 and 1000' }); continue; }
+      const weight = Number(row[weightIdx]?.trim() || '0.5');
+      if (!(weight > 0) || weight > 1000) { rowErrors.push({ row: rowNum, field: 'weight', message: 'Weight must be between 0 and 1000 kg' }); continue; }
       const imageUrl = row[imageIdx]?.trim() || '';
-      const co2Saved = parseFloat(row[co2Idx]?.trim() || '0') || 0;
+      if (imageUrl && !isAllowedListingImage(imageUrl)) { rowErrors.push({ row: rowNum, field: 'image_url', message: 'Upload photos to CircuCity first; links to other sites are not supported' }); continue; }
+      const co2Saved = fallbackCo2Saved({ name, description, category: categoryName, weight });
 
       try {
-        const category = await upsertCategory(categoryName);
         const product = await prisma.product.create({
           data: {
             name, description, price, inventory: stock, weight,
             co2Saved, images: imageUrl ? [imageUrl] : [],
-            shopId: shop.id, status: 'ACTIVE',
-            categoryId: category.id,
+            shop: { connect: { id: shop.id } }, status: 'ACTIVE',
+            category: { connectOrCreate: { where: { name: categoryName }, create: { name: categoryName } } },
           },
         });
         created.push({ id: product.id, name: product.name, price: product.price });
       } catch (e: any) {
-        rowErrors.push({ row: rowNum, field: '', message: `DB error: ${e.message?.substring(0, 100)}` });
+        console.error('Bulk upload row failed:', e?.message);
+        rowErrors.push({ row: rowNum, field: '', message: 'This row could not be saved' });
       }
     }
 
@@ -114,6 +122,6 @@ export async function POST(req: NextRequest) {
       errors: rowErrors.length > 0 ? rowErrors : undefined,
     });
   } catch (e: any) {
-    return NextResponse.json({ error: e.message || 'Upload failed' }, { status: 500 });
+    return NextResponse.json({ error: 'Upload failed' }, { status: 500 });
   }
 }

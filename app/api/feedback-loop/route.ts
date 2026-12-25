@@ -36,12 +36,11 @@ export async function GET() {
       recentFeedback: recentFeedback.map((f: any) => ({
         id: f.id,
         type: f.feedbackType,
-        comment: f.comment,
         date: f.createdAt,
       })),
       changes,
     });
   } catch (error: any) {
-    return NextResponse.json({ error: error.message }, { status: 500 });
+    return NextResponse.json({ error: "Could not load feedback" }, { status: 500 });
   }
 }

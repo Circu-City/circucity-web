@@ -20,7 +20,7 @@ export async function POST(
 
         const { orderId } = await params;
         const body = await req.json().catch(() => ({}));
-        const { reason } = body;
+        const reason = typeof body.reason === 'string' ? body.reason.trim().slice(0, 300) : '';
 
         const order = await prisma.order.findUnique({
             where: { id: orderId },
@@ -36,12 +36,22 @@ export async function POST(
             return new NextResponse('Forbidden', { status: 403 });
         }
 
+        // Swaps hold tokens in escrow and restore their own stock, so they are cancelled from the swap page.
+        if (order.id.startsWith('swap_order_')) {
+            return new NextResponse('Please cancel this swap from your swaps page', { status: 400 });
+        }
+
         if (order.status === 'CANCELLED' || order.status === 'REFUNDED') {
             return new NextResponse('Order already cancelled', { status: 400 });
         }
 
         if (order.status === 'SHIPPED' || order.status === 'DELIVERED') {
             return new NextResponse('Cannot cancel shipped/delivered orders', { status: 400 });
+        }
+
+        // Without a Stripe charge we cannot refund, so never cancel a paid order silently.
+        if (order.status === 'PAID' && Number(order.total) > 0 && !order.stripeChargeId?.startsWith('ch_')) {
+            return new NextResponse('This order needs a manual refund. Please contact support.', { status: 409 });
         }
 
         // Claim cancellation atomically first so concurrent requests or fast charge.refunded webhooks never double-restore stock
