@@ -283,7 +283,7 @@ export async function POST(request: NextRequest) {
       products = await getPopularProducts(5);
       extraContext = products.length > 0 ? `Popular products: ${JSON.stringify(products.map(p => productToList(p)))}. ` : '';
     } else if (isShipping) {
-      extraContext = 'Shipping info: Free shipping on orders over 2000 kr. PostNord delivery 2-5 business days. Shipmondo available for 5% discount. International shipping to SE, DK, NO, FI, DE. ';
+      extraContext = 'Shipping info: Shipping cost is shown in the cart before payment. PostNord delivery 2-5 business days. Shipmondo available for 5% discount. International shipping to SE, DK, NO, FI, DE. ';
     } else if (isProductIntent && !isInfoIntent) {
       const keywords = extractKeywords(message.trim());
       products = await searchProducts(lower, keywords, 5);
@@ -342,7 +342,7 @@ export async function POST(request: NextRequest) {
           ? `Here are your recent orders:\n\n${orderData.map((o: any) => `📦 **Order #${o.id}** — ${o.status} — ${o.total.toLocaleString()} kr — ${o.date}\n${o.items.map((i: any) => `  • ${i.quantity}x ${i.name}`).join('\n')}`).join('\n\n')}\n\nNeed details on a specific order? Let me know which one!`
           : 'I checked your account and you don\'t have any orders yet. Once you place an order, I can help you track it right here!';
       } else if (isShipping) {
-        reply = '**📦 Shipping Information**\n\n- **Free shipping** on orders over **2000 kr**\n- **PostNord**: 2-5 business days\n- **Shipmondo**: 5% discount on shipping\n- **International**: We ship to 🇸🇪 Sweden, 🇩🇰 Denmark, 🇳🇴 Norway, 🇫🇮 Finland, 🇩🇪 Germany\n\nWant to know your exact shipping cost? Add items to your cart and I\'ll help you check!';
+        reply = '**📦 Shipping Information**\n\n- **PostNord**: 2-5 business days\n- **Shipmondo**: 5% discount on shipping\n- **International**: We ship to 🇸🇪 Sweden, 🇩🇰 Denmark, 🇳🇴 Norway, 🇫🇮 Finland, 🇩🇪 Germany\n\nWant to know your exact shipping cost? Add items to your cart and I\'ll help you check!';
       } else if (products && products.length > 0) {
         reply = `Here are some products that match:\n\n${products.map((p: any) => `**${p.name}** — ${p.price} kr (${p.category || 'general'})`).join('\n')}`;
       } else {

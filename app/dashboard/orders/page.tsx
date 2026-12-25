@@ -41,7 +41,7 @@ export default async function OrdersPage({ searchParams }: { searchParams?: Prom
 
   const swaps = await prisma.swapProposal.findMany({
     where: { OR: [{ fromUserId: userId }, { toUserId: userId }] },
-    include: { product: { select: { id: true, name: true, images: true } } },
+    include: { product: { select: { id: true, name: true, images: true } }, fromUser: { select: { name: true } }, toUser: { select: { name: true } } },
     orderBy: { createdAt: 'desc' },
   });
 
@@ -128,6 +128,10 @@ export default async function OrdersPage({ searchParams }: { searchParams?: Prom
                       {/* Escrow info */}
                       {['pending','accepted','preparing','shipped','delivered','inspecting'].includes(s.status) && (
                         <p className="text-xs text-yellow-700 bg-yellow-50 p-2 rounded-lg mb-3"><Shield className="w-3 h-3 inline mr-1"/>{s.amount} tokens held in escrow</p>
+                      )}
+
+                      {['pending','accepted','shipped'].includes(s.status) && (
+                        <Link href="/dashboard/seller/swap" className="inline-flex items-center px-4 py-2 bg-[#2D5F3F] text-white rounded-lg text-xs font-bold hover:bg-[#1a3a28]">Manage this swap</Link>
                       )}
                     </div>
                   </div>

@@ -1,96 +1,100 @@
 import { NextRequest, NextResponse } from 'next/server';
+import { auth } from '@clerk/nextjs/server';
 import prisma from '@/lib/prisma';
 import { classifyTypeFromText } from '@/lib/complementary-pairings';
+import { ensureCurrentUser } from '@/lib/ensure-user';
+
+const CATEGORIES = [
+  'Books & Textbooks',
+  'Furniture',
+  'Household & Kitchen',
+  'Electronics',
+  'Sustainable Fashion',
+  'Eco Home',
+  'Green Gadgets',
+  'Recycled Items',
+  'Skincare',
+  'General',
+  'Bag',
+];
+
+// The listing form offers labels that are not all values of the ProductCondition enum.
+const CONDITIONS: Record<string, 'NEW' | 'LIKE_NEW' | 'REFURBISHED' | 'GOOD' | 'FAIR' | 'POOR'> = {
+  NEW: 'NEW', LIKE_NEW: 'LIKE_NEW', REFURBISHED: 'REFURBISHED', GOOD: 'GOOD', FAIR: 'FAIR', POOR: 'POOR',
+  PRE_OWNED: 'GOOD', USED: 'GOOD', UP_CYCLED: 'REFURBISHED', RECLAIMED: 'REFURBISHED',
+};
+
+function fail(message: string, status = 400) {
+  return NextResponse.json({ success: false, message }, { status });
+}
 
 export async function POST(req: NextRequest) {
   try {
-    let userId = req.headers.get('x-user-id');
-
-    if (!userId) {
-      try {
-        const { auth } = await import('@clerk/nextjs/server');
-        const session = await auth();
-        userId = session?.userId || null;
-      } catch {
-        const cookie = req.cookies.get('__session')?.value;
-        if (cookie) {
-          try {
-            const parts = cookie.split('.');
-            if (parts.length === 3) {
-              const payload = JSON.parse(Buffer.from(parts[1], 'base64url').toString());
-              userId = payload?.sub || payload?.user_id || null;
-            }
-          } catch {}
-        }
-      }
-    }
-
-    if (!userId) {
-      return NextResponse.json({ success: false, message: 'Unauthorized' }, { status: 401 });
-    }
+    // Identity comes only from the verified Clerk session, never from request headers or bodies.
+    const { userId } = await auth();
+    if (!userId) return fail('Unauthorized', 401);
 
     let body;
     try { body = await req.json(); } catch {
-      return NextResponse.json({ success: false, message: 'Invalid JSON body' }, { status: 400 });
+      return fail('Invalid JSON body');
     }
 
-    const {
-      name,
-      description,
-      price,
-      inventory,
-      category: categoryName,
-      imageUrl,
-      co2Saved,
-      weight,
-      condition,
-      attributes,
-      aiRawResponse,
-      aiSuggestedPriceSek,
-    } = body;
-    if (!name) return NextResponse.json({ success: false, message: 'Name is required' }, { status: 400 });
+    const { description, price, inventory, category, imageUrl, co2Saved, weight, condition, attributes, aiRawResponse, aiSuggestedPriceSek } = body;
 
-    await prisma.user.upsert({
-      where: { id: userId },
-      create: { id: userId, email: `seller-${userId}@circucity.com`, name: 'Seller', role: 'SELLER' },
-      update: {},
-    });
+    const name = typeof body.name === 'string' ? body.name.trim() : '';
+    if (!name) return fail('Name is required');
+    if (name.length > 150) return fail('Name is too long (150 characters max)');
+
+    const priceValue = Number(price);
+    if (!Number.isFinite(priceValue) || priceValue <= 0 || priceValue > 1_000_000) return fail('Please enter a valid price');
+
+    const inventoryValue = inventory === undefined || inventory === '' ? 1 : Number(inventory);
+    if (!Number.isInteger(inventoryValue) || inventoryValue < 1 || inventoryValue > 1000) return fail('Inventory must be between 1 and 1000');
+
+    const image = typeof imageUrl === 'string' ? imageUrl.trim() : '';
+    if (image && !image.startsWith('/api/uploads?file=') && !image.startsWith('https://')) return fail('Invalid image address');
+
+    const user = await ensureCurrentUser(userId);
+    if (!user) return fail('Your account is not ready yet. Please sign out and in again.', 409);
 
     let shop = await prisma.shop.findUnique({ where: { ownerId: userId } });
     if (!shop) {
-      shop = await prisma.shop.create({
-        data: { ownerId: userId, name: 'My Shop', status: 'ACTIVE' },
-      });
+      const shopName = user.name ? `${user.name}'s Shop` : 'My Shop';
+      shop = await prisma.shop.create({ data: { ownerId: userId, name: shopName, status: 'ACTIVE' } });
     }
+    if (shop.status === 'SUSPENDED' || shop.status === 'REJECTED') return fail('Your shop cannot publish listings. Please contact support.', 403);
+    if (user.role === 'BUYER') await prisma.user.update({ where: { id: userId }, data: { role: 'SELLER' } });
 
-    const resolvedCategoryName = categoryName || 'General';
-    const productDescription = description || name;
+    const categoryName = CATEGORIES.includes(category) ? category : 'General';
+    const productDescription = (typeof description === 'string' && description.trim() ? description.trim() : name).slice(0, 5000);
     const aiAttributes: Record<string, string> = attributes && typeof attributes === 'object' ? attributes : {};
-    const type =
-      aiAttributes.type || aiAttributes.Type || classifyTypeFromText(name, productDescription, resolvedCategoryName);
+    const type = aiAttributes.type || aiAttributes.Type || classifyTypeFromText(name, productDescription, categoryName);
+    const weightValue = Number(weight);
+    const co2Value = Number(co2Saved);
 
     await prisma.product.create({
       data: {
         name,
         description: productDescription,
-        price: parseFloat(price) || 0,
-        inventory: parseInt(inventory) || 1,
+        price: priceValue,
+        inventory: inventoryValue,
         status: 'ACTIVE',
-        co2Saved: parseFloat(co2Saved) || 0,
-        weight: weight ? parseFloat(weight) : null,
-        condition: condition || 'NEW',
-        images: imageUrl ? [imageUrl] : [],
+        co2Saved: Number.isFinite(co2Value) && co2Value > 0 ? co2Value : 0,
+        weight: Number.isFinite(weightValue) && weightValue > 0 ? weightValue : null,
+        condition: CONDITIONS[condition] || 'GOOD',
+        images: image ? [image] : [],
         shop: { connect: { id: shop.id } },
-        category: { connectOrCreate: { where: { name: resolvedCategoryName }, create: { name: resolvedCategoryName } } },
+        category: { connectOrCreate: { where: { name: categoryName }, create: { name: categoryName } } },
         attributes: { ...aiAttributes, type },
         aiRawResponse: aiRawResponse ?? undefined,
-        aiSuggestedPriceSek: aiSuggestedPriceSek ? parseInt(aiSuggestedPriceSek) : undefined,
+        aiSuggestedPriceSek: aiSuggestedPriceSek ? parseInt(aiSuggestedPriceSek) || undefined : undefined,
         aiAnalyzedAt: aiRawResponse ? new Date() : undefined,
       },
     });
 
     return NextResponse.json({ success: true });
-  } catch (e: any) {
-    return NextResponse.json({ success: false, message: String(e?.message || e) }, { status: 500 });
+  } catch (e) {
+    console.error('Create listing failed:', e);
+    return fail('Could not publish your listing. Please try again.', 500);
   }
 }

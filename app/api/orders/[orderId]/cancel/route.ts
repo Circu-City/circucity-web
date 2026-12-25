@@ -2,9 +2,10 @@ import { NextResponse } from 'next/server';
 import { auth } from '@clerk/nextjs/server';
 import prisma from '@/lib/prisma';
 import { stripe } from '@/lib/stripe';
+import { checkRole } from '@/utils/roles';
 
 /**
- * Cancel an order and process refund
+ * Cancel an order and process refund atomically without double-restoring inventory
  * POST /api/orders/[orderId]/cancel
  */
 export async function POST(
@@ -13,37 +14,28 @@ export async function POST(
 ) {
     try {
         const { userId } = await auth();
-
         if (!userId) {
             return new NextResponse('Unauthorized', { status: 401 });
         }
 
-        // Await params in Next.js 15
         const { orderId } = await params;
-        const body = await req.json();
+        const body = await req.json().catch(() => ({}));
         const { reason } = body;
 
-        console.log(`=== CANCELLING ORDER ${orderId} ===`);
-        console.log('Requested by user:', userId);
-        console.log('Reason:', reason);
-
-        // Fetch the order
         const order = await prisma.order.findUnique({
             where: { id: orderId },
-            include: { items: true }
+            include: { items: true },
         });
 
         if (!order) {
             return new NextResponse('Order not found', { status: 404 });
         }
 
-        // Verify user owns this order (or is admin)
-        if (order.userId !== userId) {
-            // TODO: Add admin check here
+        const isAdmin = await checkRole('admin');
+        if (order.userId !== userId && !isAdmin) {
             return new NextResponse('Forbidden', { status: 403 });
         }
 
-        // Check if order can be cancelled
         if (order.status === 'CANCELLED' || order.status === 'REFUNDED') {
             return new NextResponse('Order already cancelled', { status: 400 });
         }
@@ -52,26 +44,44 @@ export async function POST(
             return new NextResponse('Cannot cancel shipped/delivered orders', { status: 400 });
         }
 
-        // Process refund via Stripe if order was paid
-        let refundId: string | null = null;
-        if (order.status === 'PAID' && order.stripeChargeId) {
-            console.log('Processing Stripe refund for charge:', order.stripeChargeId);
+        // Claim cancellation atomically first so concurrent requests or fast charge.refunded webhooks never double-restore stock
+        const claimed = await prisma.order.updateMany({
+            where: { id: orderId, status: { in: ['PENDING', 'PAID'] } },
+            data: {
+                status: 'CANCELLED',
+                cancelledAt: new Date(),
+                cancellationReason: reason || 'Customer requested cancellation',
+            },
+        });
 
+        if (claimed.count !== 1) {
+            return new NextResponse('Order already cancelled', { status: 409 });
+        }
+
+        let refundId: string | null = null;
+        const isRealCharge = order.stripeChargeId && order.stripeChargeId.startsWith('ch_');
+        if (order.status === 'PAID' && isRealCharge) {
             try {
                 const refund = await stripe.refunds.create({
-                    charge: order.stripeChargeId,
+                    charge: order.stripeChargeId!,
                     reason: 'requested_by_customer',
                     metadata: {
                         orderId: order.id,
-                        userId: userId,
-                        cancellationReason: reason || 'Customer requested cancellation'
-                    }
+                        userId,
+                        cancellationReason: reason || 'Customer requested cancellation',
+                    },
                 });
-
                 refundId = refund.id;
-                console.log('✅ Refund created:', refundId);
+                await prisma.order.update({
+                    where: { id: orderId },
+                    data: { refundId, refundAmount: order.total },
+                });
             } catch (error: any) {
-                console.error('❌ Stripe refund failed:', error.message);
+                // Roll back order status so buyer/admin can retry
+                await prisma.order.update({
+                    where: { id: orderId },
+                    data: { status: order.status, cancelledAt: null, cancellationReason: null },
+                });
                 return new NextResponse(
                     JSON.stringify({ error: 'Refund processing failed', details: error.message }),
                     { status: 500, headers: { 'Content-Type': 'application/json' } }
@@ -79,64 +89,50 @@ export async function POST(
             }
         }
 
-        // Update order status
-        const updatedOrder = await prisma.order.update({
-            where: { id: orderId },
-            data: {
-                status: 'CANCELLED',
-                cancelledAt: new Date(),
-                cancellationReason: reason || 'Customer requested cancellation',
-                refundId: refundId
-            }
-        });
-
-        console.log('✅ Order status updated to CANCELLED');
-
-        // Restore inventory
-        console.log('\n=== RESTORING INVENTORY ===');
+        // Restore inventory & claw back earned purchase EcoPoints / CO2
+        let totalCo2ToReverse = 0;
         for (const item of order.items) {
-            console.log(`Restoring ${item.quantity} units of product ${item.productId}`);
-
+            totalCo2ToReverse += (Number(item.co2Saved) || 0) * item.quantity;
             try {
                 await prisma.product.update({
                     where: { id: item.productId },
-                    data: {
-                        inventory: {
-                            increment: item.quantity
-                        }
-                    }
+                    data: { inventory: { increment: item.quantity } },
                 });
-
-                // Check if product was out of stock
-                const product = await prisma.product.findUnique({
-                    where: { id: item.productId },
-                    select: { id: true, inventory: true, status: true }
+                await prisma.product.updateMany({
+                    where: { id: item.productId, status: 'OUT_OF_STOCK', inventory: { gt: 0 } },
+                    data: { status: 'ACTIVE' },
                 });
-
-                if (product && product.status === 'OUT_OF_STOCK' && product.inventory > 0) {
-                    console.log(`Setting product ${item.productId} back to ACTIVE`);
-                    await prisma.product.update({
-                        where: { id: item.productId },
-                        data: { status: 'ACTIVE' }
-                    });
-                }
-            } catch (error: any) {
-                console.error(`❌ Error restoring inventory for product ${item.productId}:`, error.message);
+            } catch (e: any) {
+                console.error(`Error restoring inventory for product ${item.productId}:`, e?.message);
             }
         }
 
-        console.log('✅ Inventory restored successfully');
-        console.log('=== ORDER CANCELLATION COMPLETE ===\n');
+        const earnedPoints = Math.floor(Number(order.total) / 10);
+        if (earnedPoints > 0 || totalCo2ToReverse > 0) {
+            const buyer = await prisma.user.findUnique({
+                where: { id: order.userId },
+                select: { ecoPoints: true, totalCo2Saved: true },
+            });
+            if (buyer) {
+                await prisma.user.update({
+                    where: { id: order.userId },
+                    data: {
+                        ecoPoints: Math.max(0, buyer.ecoPoints - earnedPoints),
+                        totalCo2Saved: Math.max(0, Number(buyer.totalCo2Saved) - totalCo2ToReverse),
+                    },
+                }).catch(() => {});
+            }
+        }
 
+        const updatedOrder = await prisma.order.findUnique({ where: { id: orderId } });
         return NextResponse.json({
             success: true,
             order: updatedOrder,
-            refundId: refundId,
-            message: 'Order cancelled successfully'
+            refundId,
+            message: 'Order cancelled successfully',
         });
-
     } catch (error: any) {
-        console.error('❌ Error cancelling order:', error);
+        console.error('Error cancelling order:', error);
         return new NextResponse(
             JSON.stringify({ error: 'Failed to cancel order', details: error.message }),
             { status: 500, headers: { 'Content-Type': 'application/json' } }

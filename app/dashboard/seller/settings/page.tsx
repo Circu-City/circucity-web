@@ -37,7 +37,7 @@ export default function SellerSettingsPage() {
         shopId: shop.id || "",
         name: shop.name || "",
         description: shop.description || "",
-        location: me.location || "",
+        location: shop.city || "",
         logo: shop.logo || "",
         email: me.email || "",
         bankName: shop.bankName || "",
@@ -169,9 +169,9 @@ export default function SellerSettingsPage() {
                 className="w-full px-4 py-2.5 rounded-xl border border-gray-200 focus:border-[#2D5F3F] outline-none text-sm" placeholder="https://mystore.com" />
             </div>
             <div>
-              <label className="block text-sm font-medium text-gray-700 mb-1.5"><MapPin className="w-3.5 h-3.5 inline mr-1" /> Location</label>
+              <label className="block text-sm font-medium text-gray-700 mb-1.5"><MapPin className="w-3.5 h-3.5 inline mr-1" /> Pickup city (leave empty for delivery only)</label>
               <input type="text" value={form.location} onChange={e => setForm(f => ({...f, location: e.target.value}))}
-                className="w-full px-4 py-2.5 rounded-xl border border-gray-200 focus:border-[#2D5F3F] outline-none text-sm" placeholder="Skellefteå, Sweden" />
+                className="w-full px-4 py-2.5 rounded-xl border border-gray-200 focus:border-[#2D5F3F] outline-none text-sm" placeholder="Skellefteå" />
             </div>
           </div>
         </div>
@@ -277,7 +277,7 @@ export default function SellerSettingsPage() {
 
           <div className="p-4 bg-yellow-50 rounded-xl">
             <p className="text-xs text-gray-500 mb-1">How payouts work</p>
-            <p className="text-sm text-gray-700">When a buyer confirms delivery of your item, the sale amount is added to your payout balance. Payouts are processed weekly and sent to your configured bank account.</p>
+            <p className="text-sm text-gray-700">When a buyer confirms delivery of your item, the sale amount is added to your payout balance. CircuCity pays sellers by hand: once delivery is confirmed, we send the amount to your bank account details saved here, and it then appears under Payout History.</p>
           </div>
 
           <button className="w-full py-3 rounded-xl bg-[#2D5F3F] text-white font-bold hover:bg-[#1a3a28] disabled:opacity-50 flex items-center justify-center gap-2" onClick={handleSavePayout} disabled={payoutSaving}>

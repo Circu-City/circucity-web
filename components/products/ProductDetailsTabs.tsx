@@ -59,13 +59,13 @@ export function ProductDetailsTabs({ productId, description, ingredients, shippi
                 {activeTab === 'shipping' && (
                     <div>
                         <h3 className="text-lg font-bold text-gray-900 mb-4">Shipping Information</h3>
-                        <p>{shippingInfo || "Free shipping on orders over 2000 kr / €200. Standard shipping takes 3-5 business days."}</p>
+                        <p>{shippingInfo || "Shipping options and prices are shown in your cart before you pay. Swaps can also be handed over in person."}</p>
                     </div>
                 )}
                 {activeTab === 'sustainability' && (
                     <div>
                         <h3 className="text-lg font-bold text-gray-900 mb-4">Sustainability Impact</h3>
-                        <p>{sustainability || "This product is verified eco-friendly and sustainably sourced."}</p>
+                        <p>{sustainability || "Reusing an item avoids the impact of making a new one."}</p>
                     </div>
                 )}
                 {activeTab === 'reviews' && (

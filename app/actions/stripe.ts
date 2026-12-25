@@ -1,7 +1,7 @@
 'use server';
 
 import { stripe } from '@/lib/stripe';
-import { redirect } from 'next/navigation';
+import { redirect, unstable_rethrow } from 'next/navigation';
 import { auth, currentUser } from '@clerk/nextjs/server';
 
 import prisma from '@/lib/prisma';
@@ -12,6 +12,7 @@ import {
     reserveInventory,
     releaseReservations,
     STRIPE_SESSION_TTL_MS,
+    InventoryError,
 } from '@/lib/inventory';
 
 // Nothing validated a product before a card was charged. Both checkout paths resolved
@@ -22,30 +23,49 @@ import {
 // /api/cart/stock: sellable means status ACTIVE and enough inventory.
 const MAX_QUANTITY_PER_PRODUCT = 100;
 
-type PurchasableProduct = { id: string; name: string; status: string; inventory: number };
+// A refusal the buyer can act on. Its message is safe to show in the cart.
+class CheckoutError extends Error {}
+
+type PurchasableProduct = {
+    id: string;
+    name: string;
+    status: string;
+    moderationStatus?: string;
+    inventory: number;
+    shop?: { status: string; ownerId: string } | null;
+};
 
 function assertPurchasable<T extends PurchasableProduct>(
     product: T | null | undefined,
     quantity: number,
-    productId: string
+    productId: string,
+    buyerId?: string
 ): T {
     if (!product) {
-        throw new Error(`Product ${productId} not found`);
+        throw new CheckoutError(`Product ${productId} not found`);
     }
 
     if (!Number.isInteger(quantity) || quantity < 1 || quantity > MAX_QUANTITY_PER_PRODUCT) {
-        throw new Error(
+        throw new CheckoutError(
             `Invalid quantity for "${product.name}". Choose between 1 and ${MAX_QUANTITY_PER_PRODUCT}.`
         );
     }
 
-    if (product.status !== 'ACTIVE') {
-        throw new Error(`"${product.name}" is no longer available.`);
+    if (product.status !== 'ACTIVE' || (product.moderationStatus && product.moderationStatus !== 'APPROVED')) {
+        throw new CheckoutError(`"${product.name}" is no longer available.`);
+    }
+
+    if (product.shop && product.shop.status !== 'ACTIVE') {
+        throw new CheckoutError(`"${product.name}" is currently unavailable from this seller.`);
+    }
+
+    if (buyerId && product.shop?.ownerId === buyerId) {
+        throw new CheckoutError(`You cannot purchase your own listing ("${product.name}").`);
     }
 
     const available = product.inventory ?? 0;
     if (available < quantity) {
-        throw new Error(
+        throw new CheckoutError(
             available > 0
                 ? `Only ${available} left of "${product.name}". Please reduce the quantity.`
                 : `"${product.name}" is out of stock.`
@@ -66,7 +86,7 @@ function aggregateCartItems(
     for (const item of items) {
         const q = Number(item?.quantity);
         if (!Number.isFinite(q)) {
-            throw new Error('Invalid quantity in cart.');
+            throw new CheckoutError('Invalid quantity in cart.');
         }
         totals.set(item.productId, (totals.get(item.productId) ?? 0) + q);
     }
@@ -99,7 +119,7 @@ async function ensureUserExists(userId: string) {
         data: {
             id: userId,
             email: clerkUser.emailAddresses[0].emailAddress,
-            name: `${clerkUser.firstName || ''} ${clerkUser.lastName || ''}`.trim() || null,
+            name: `${clerkUser.firstName || ''} ${clerkUser.lastName || ''}`.trim() || undefined,
             image: clerkUser.imageUrl || null,
             role: 'BUYER', // Default role
         },
@@ -111,7 +131,7 @@ async function ensureUserExists(userId: string) {
     try {
         const customer = await stripe.customers.create({
             email: clerkUser.emailAddresses[0].emailAddress,
-            name: `${clerkUser.firstName || ''} ${clerkUser.lastName || ''}`.trim() || null,
+            name: `${clerkUser.firstName || ''} ${clerkUser.lastName || ''}`.trim() || undefined,
             metadata: { clerkUserId: userId },
         });
         await prisma.user.update({
@@ -160,9 +180,10 @@ export async function createCheckoutSession(productId: string) {
 
     const foundProduct = await prisma.product.findUnique({
         where: { id: productId },
+        include: { shop: { select: { status: true, ownerId: true } } },
     });
 
-    const product = assertPurchasable(foundProduct, 1, productId);
+    const product = assertPurchasable(foundProduct, 1, productId, userId);
 
     // Calculate shipping
     const weight = product.weight || 0;
@@ -188,6 +209,7 @@ export async function createCheckoutSession(productId: string) {
 
     const sessionData: any = {
         payment_method_types: ['card'],
+        allow_promotion_codes: true,
         line_items: [
             {
                 price_data: {
@@ -195,13 +217,14 @@ export async function createCheckoutSession(productId: string) {
                     product_data: {
                         name: product.name,
                         images: productImages,
+                        tax_code: 'txcd_00000000',
                         metadata: {
                             productId: product.id,
                             shopId: product.shopId,
                         }
                     },
                     unit_amount: Math.round(Number(product.price) * 100),
-                    tax_behavior: 'exclusive',
+                    tax_behavior: 'inclusive',
                 },
                 quantity: 1,
             },
@@ -210,10 +233,10 @@ export async function createCheckoutSession(productId: string) {
                     currency: 'sek',
                     product_data: {
                         name: 'Shield Fee',
-                        description: 'Buyer protection, platform security, and sustainability tracking.'
+                        description: 'Buyer protection, platform security, and sustainability tracking (incl. 25% VAT).'
                     },
                     unit_amount: Math.round(shieldFee * 100),
-                    tax_behavior: 'exclusive',
+                    tax_behavior: 'inclusive',
                 },
                 quantity: 1,
             }
@@ -227,7 +250,9 @@ export async function createCheckoutSession(productId: string) {
                         amount: shippingAmountInCents,
                         currency: 'sek',
                     },
-                    display_name: 'PostNord Shipping + Handling',
+                    tax_behavior: 'exclusive',
+                    tax_code: 'txcd_92010001',
+                    display_name: 'PostNord Shipping + Handling (+25% VAT)',
                     delivery_estimate: {
                         minimum: {
                             unit: 'business_day',
@@ -256,7 +281,7 @@ export async function createCheckoutSession(productId: string) {
     // Attach Stripe Customer and enable automatic tax
     if (stripeCustomerId) {
         sessionData.customer = stripeCustomerId;
-        sessionData.customer_update = { address: 'auto', name: 'auto' };
+        sessionData.customer_update = { address: 'auto', name: 'auto', shipping: 'auto' };
     }
     sessionData.automatic_tax = { enabled: true };
 
@@ -312,6 +337,7 @@ export async function createCartCheckoutSession(items: { productId: string; quan
     const productIds = cartItems.map(item => item.productId);
     const products = await prisma.product.findMany({
         where: { id: { in: productIds } },
+        include: { shop: { select: { status: true, ownerId: true } } },
     });
 
     // Create a map for easy lookup
@@ -320,16 +346,32 @@ export async function createCartCheckoutSession(items: { productId: string; quan
     // Validate every line before any Stripe object is created, so a rejected cart
     // never reaches a payment page.
     for (const item of cartItems) {
-        assertPurchasable(productMap.get(item.productId) as PurchasableProduct | undefined, item.quantity, item.productId);
+        assertPurchasable(productMap.get(item.productId) as PurchasableProduct | undefined, item.quantity, item.productId, userId);
     }
 
-    let totalWeight = 0;
+    // Local pickup: the buyer collects from one seller, so there is no parcel to ship.
+    const isPickup = carrier === 'pickup';
+    let pickupCity = '';
+    if (isPickup) {
+        const shopIds = Array.from(new Set(cartItems.map(i => (productMap.get(i.productId) as any)?.shopId).filter(Boolean)));
+        if (shopIds.length !== 1) {
+            throw new CheckoutError('Local pickup works when all items are from one seller. Please check out one seller at a time, or choose delivery.');
+        }
+        const pickupShop = await prisma.shop.findUnique({ where: { id: shopIds[0] as string }, select: { city: true } });
+        if (!pickupShop?.city || !pickupShop.city.trim()) {
+            throw new CheckoutError('This seller has not set a pickup city, so local pickup is not available for this order. Please choose delivery.');
+        }
+        pickupCity = pickupShop.city.trim();
+    }
+
+    const weightByShop = new Map<string, number>();
 
     const line_items: any[] = cartItems.map(item => {
         const product: any = productMap.get(item.productId);
 
-        // Calculate weight contribution
-        totalWeight += ((product as any).weight || 0) * item.quantity;
+        // Track parcel weight per distinct seller shop
+        const shopKey = product.shopId || 'default';
+        weightByShop.set(shopKey, (weightByShop.get(shopKey) ?? 0) + ((product.weight || 0.5) * item.quantity));
 
         const productImages = getProductImages(product.images).map((img: string) =>
             img.startsWith('/') ? `${origin}${img}` : img
@@ -337,27 +379,33 @@ export async function createCartCheckoutSession(items: { productId: string; quan
 
         return {
             price_data: {
-                currency: 'sek', // Changed to SEK
+                currency: 'sek',
                 product_data: {
                     name: product.name,
                     images: productImages,
+                    tax_code: 'txcd_00000000',
                     metadata: {
                         productId: product.id,
                         shopId: product.shopId
                     }
                 },
                 unit_amount: Math.round(Number(product.price) * 100),
+                tax_behavior: 'inclusive',
             },
             quantity: item.quantity,
         };
     });
 
-    // Calculate total shipping
-    const shippingCost = calculateShippingCost(totalWeight, carrier as "postnord" | "shipmondo");
-    const shippingAmountInCents = Math.round(shippingCost.totalShippingPrice * 100);
-    const shippingName = carrier === "shipmondo" ? "Shipmondo Shipping + Handling" : "PostNord Shipping + Handling";
+    // Sum shipping across each distinct seller shop parcel
+    let totalShippingSek = 0;
+    for (const [, shopWeight] of weightByShop) {
+        totalShippingSek += calculateShippingCost(shopWeight, (carrier === 'shipmondo' ? 'shipmondo' : 'postnord') as "postnord" | "shipmondo").totalShippingPrice;
+    }
+    const shippingAmountInCents = Math.round(totalShippingSek * 100);
+    const parcelSuffix = weightByShop.size > 1 ? ` (${weightByShop.size} seller parcels, +25% VAT)` : ' (+25% VAT)';
+    const shippingName = (carrier === "shipmondo" ? "Shipmondo Shipping + Handling" : "PostNord Shipping + Handling") + parcelSuffix;
 
-    // Calculate overall Shield Fee based on subtotal
+    // Calculate overall Shield Fee based on subtotal (inclusive of 25% VAT)
     const subtotal = cartItems.reduce((acc, item) => {
         const product: any = productMap.get(item.productId);
         return acc + (Number(product?.price || 0) * item.quantity);
@@ -370,9 +418,10 @@ export async function createCartCheckoutSession(items: { productId: string; quan
             currency: 'sek',
             product_data: {
                 name: 'Shield Fee',
-                description: 'Buyer protection, platform security, and sustainability tracking.'
+                description: 'Buyer protection, platform security, and sustainability tracking (incl. 25% VAT).'
             },
             unit_amount: Math.round(shieldFee * 100),
+            tax_behavior: 'inclusive',
         },
         quantity: 1,
     });
@@ -386,15 +435,9 @@ export async function createCartCheckoutSession(items: { productId: string; quan
         console.warn('Could not fetch Stripe Customer ID:', e);
     }
 
-    // Add tax_behavior to all line items
-    for (const item of line_items) {
-        if (item.price_data) {
-            item.price_data.tax_behavior = 'exclusive';
-        }
-    }
-
     const sessionData: any = {
         payment_method_types: ['card'],
+        allow_promotion_codes: true,
         line_items,
         mode: 'payment',
         shipping_options: [
@@ -405,6 +448,8 @@ export async function createCartCheckoutSession(items: { productId: string; quan
                         amount: shippingAmountInCents,
                         currency: 'sek',
                     },
+                    tax_behavior: 'exclusive',
+                    tax_code: 'txcd_92010001',
                     display_name: shippingName,
                     delivery_estimate: {
                         minimum: {
@@ -433,9 +478,17 @@ export async function createCartCheckoutSession(items: { productId: string; quan
     // Attach Stripe Customer and enable automatic tax
     if (stripeCustomerId) {
         sessionData.customer = stripeCustomerId;
-        sessionData.customer_update = { address: 'auto', name: 'auto' };
+        sessionData.customer_update = { address: 'auto', name: 'auto', shipping: 'auto' };
     }
     sessionData.automatic_tax = { enabled: true };
+
+    if (isPickup) {
+        delete sessionData.shipping_options;
+        delete sessionData.shipping_address_collection;
+        sessionData.billing_address_collection = 'required';
+        if (stripeCustomerId) sessionData.customer_update = { address: 'auto', name: 'auto' };
+        sessionData.metadata = { ...(sessionData.metadata || {}), deliveryMethod: 'pickup', pickupCity };
+    }
 
     const reservationId = randomUUID();
     await reserveInventory(cartItems, reservationId);
@@ -452,6 +505,26 @@ export async function createCartCheckoutSession(items: { productId: string; quan
 
     if (session.url) {
         redirect(session.url);
+    }
+}
+
+/**
+ * Cart entry point. Next.js hides the text of errors thrown by server actions in
+ * production, so a refusal has to be returned for the buyer to see it.
+ */
+export async function startCartCheckout(
+    items: { productId: string; quantity: number }[],
+    carrier: string = 'postnord'
+): Promise<{ error: string } | undefined> {
+    try {
+        await createCartCheckoutSession(items, carrier);
+    } catch (err) {
+        unstable_rethrow(err); // redirect() works by throwing
+        console.error('[Checkout] cart checkout failed:', err);
+        if (err instanceof CheckoutError || err instanceof InventoryError) {
+            return { error: err.message };
+        }
+        return { error: 'We could not open the payment page. You have not been charged. Please try again in a moment.' };
     }
 }
 

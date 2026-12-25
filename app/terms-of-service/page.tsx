@@ -21,13 +21,13 @@ export default function TermsOfServicePage() {
                     {/* Introduction */}
                     <section className="pb-6">
                         <p className="text-gray-700 leading-relaxed mb-5">
-                            <strong>CircuCity AB.</strong> Last updated: February 16, 2026
+                            <strong>CircuCity AB.</strong> Last updated: December 7, 2026
                         </p>
                         <p className="text-gray-700 leading-relaxed mb-5">
                             Welcome to CircuCity, a circular marketplace designed to facilitate the buying, selling, and swapping of second-hand items in a simple, safe, and sustainable manner. These Terms of Service (&quot;Terms&quot;) govern your access to and use of the CircuCity website, mobile applications, and related services (collectively, the &quot;Platform&quot;). By accessing or using the Platform, you agree to be bound by these Terms, our Privacy and Data Policy, Return Policy, Shipping Information, Payment Methods, and any other policies referenced herein (collectively, the &quot;Policies&quot;). If you do not agree, please do not use the Platform.
                         </p>
                         <p className="text-gray-700 leading-relaxed mb-5">
-                            CircuCity AB (&quot;CircuCity,&quot; &quot;we,&quot; &quot;us,&quot; or &quot;our&quot;) is a company registered in Sweden with its registered office at Gruvgatan 17C, 93148 Skellefteå, Sweden. We can be contacted at <a href="mailto:circucity2024@gmail.com" className={linkClass}>circucity2024@gmail.com</a> or <a href="mailto:hr@circucity.com" className={linkClass}>hr@circucity.com</a>.
+                            CircuCity AB (&quot;CircuCity,&quot; &quot;we,&quot; &quot;us,&quot; or &quot;our&quot;) is a company registered in Sweden with its registered office at Gruvgatan 17C, 93148 Skellefteå, Sweden. We can be contacted at <a href="mailto:support@circucity.com" className={linkClass}>support@circucity.com</a> or <a href="mailto:hello@circucity.com" className={linkClass}>hello@circucity.com</a>.
                         </p>
                         <p className="text-gray-700 leading-relaxed">
                             These Terms form a legally binding agreement between you and CircuCity. We reserve the right to update these Terms at any time. Major changes will be notified via the Platform or email. Your continued use of the Platform after any changes constitutes acceptance of the updated Terms.
@@ -64,7 +64,7 @@ export default function TermsOfServicePage() {
                             <li><strong>Exchange Options:</strong>
                                 <ul className="list-disc list-inside ml-6 mt-2 space-y-1.5">
                                     <li><strong>Buy/Sell:</strong> Secure purchases and sales via integrated payments.</li>
-                                    <li><strong>Swap:</strong> Direct item exchanges with other users (coming soon).</li>
+                                    <li><strong>Swap:</strong> Direct item exchanges with other members using EcoTokens held safely until receipt confirmation. When a swap offer is accepted, both parties consent to sharing their contact email with their swap partner to arrange handover or delivery.</li>
                                     <li><strong>Multi-Party Swap:</strong> Matching with multiple users for swap cycles (coming soon).</li>
                                 </ul>
                             </li>
@@ -110,7 +110,7 @@ export default function TermsOfServicePage() {
                         </p>
                         <ul className="list-disc list-inside text-gray-700 space-y-2.5 ml-4">
                             <li><strong>Options:</strong> PostNord, Bring, Budbee, and others for service points, home delivery, or express.</li>
-                            <li><strong>Costs and Responsibilities:</strong> Buyers pay shipping at checkout. Sellers prepare and drop off items using prepaid labels.</li>
+                            <li><strong>Costs, Responsibilities, and Shipping VAT:</strong> Buyers pay shipping and handling at checkout (calculated per seller shipment based on parcel weight and selected carrier). Shipping and handling fees are quoted excluding VAT in the cart and are subject to <strong>25% Swedish VAT (moms) added at checkout</strong>, which is collected and remitted by CircuCity AB. Sellers prepare and drop off items using prepaid labels. For accepted EcoToken swaps, members may either arrange free in-person campus/local handover or purchase an integrated shipping label.</li>
                             <li><strong>Tracking and Issues:</strong> Full tracking provided. Report delays, losses, or damages within specified times (see Return Policy).</li>
                             <li><strong>International:</strong> Currently Sweden-focused; EU/EEA expansion planned.</li>
                             <li><strong>Sustainable Practices:</strong> Reuse packaging and choose eco-friendly options where possible.</li>
@@ -202,7 +202,7 @@ export default function TermsOfServicePage() {
                             For questions about these Terms:
                         </p>
                         <ul className="list-disc list-inside text-gray-700 space-y-2.5 ml-4 mb-5">
-                            <li>Email: <a href="mailto:circucity2024@gmail.com" className={linkClass}>circucity2024@gmail.com</a> or <a href="mailto:hr@circucity.com" className={linkClass}>hr@circucity.com</a></li>
+                            <li>Email: <a href="mailto:support@circucity.com" className={linkClass}>support@circucity.com</a> or <a href="mailto:hello@circucity.com" className={linkClass}>hello@circucity.com</a></li>
                             <li>Address: Gruvgatan 17C, 93148 Skellefteå, Sweden</li>
                         </ul>
                         <p className="text-gray-700 leading-relaxed">

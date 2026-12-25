@@ -261,8 +261,18 @@ export default function BuyerSettingsPage() {
         {/* Danger Zone */}
         <div className="bg-white rounded-2xl border border-red-200 shadow-sm p-6">
           <h2 className="text-lg font-bold text-red-700 mb-4 flex items-center gap-2"><Shield className="w-5 h-5" /> Danger Zone</h2>
-          <p className="text-sm text-gray-600 mb-4">Once you delete your account, there is no going back. Please be certain.</p>
-          <button onClick={() => { if (confirm("Are you sure? This action cannot be undone.")) toast.error("Contact support@circucity.com to delete your account"); }}
+          <p className="text-sm text-gray-600 mb-4">Deleting your account erases your personal data and EcoTokens. Order records we must keep for Swedish bookkeeping law are anonymised. This cannot be undone.</p>
+          <button onClick={async () => {
+              const typed = prompt('Type DELETE to permanently delete your account and personal data.');
+              if (typed !== 'DELETE') return;
+              try {
+                const res = await fetch('/api/auth/profile', { method: 'DELETE', credentials: 'include', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ confirm: 'DELETE' }) });
+                const data = await res.json().catch(() => ({}));
+                if (!res.ok) { toast.error(data.error || 'Could not delete account'); return; }
+                toast.success('Your account has been deleted.');
+                window.location.href = '/';
+              } catch { toast.error('Could not delete account'); }
+            }}
             className="px-5 py-2.5 rounded-xl border border-red-300 text-red-700 font-bold text-sm hover:bg-red-50 transition-colors">
             Delete Account
           </button>

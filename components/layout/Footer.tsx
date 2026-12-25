@@ -78,7 +78,7 @@ export function Footer() {
 
             {/* Bottom Bar */}
             <div className="bg-[#F4D35E] pt-[32px] flex flex-col md:flex-row justify-between items-center gap-4 text-sm text-[#2D5F3F] pr-[35px] pb-[31px] pl-[35px] px-[35px] py-[32px] mt-[32px]">
-                <p>© 2026 CircuCity. All rights reserved.</p>
+                <p>© 2026 CircuCity AB. All rights reserved.</p>
                 <p className="flex items-center gap-2">
                     <Leaf className="w-4 h-4 text-[#2D5F3F]" />
                     Committed to sustainability

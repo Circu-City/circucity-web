@@ -87,9 +87,25 @@ export async function POST(request: NextRequest) {
     const { userId } = await auth();
     if (!userId) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
     
-    const { topicId, choice } = await request.json();
-    if (!topicId || !choice) {
+    const { topicId, choice } = await request.json().catch(() => ({}));
+    if (typeof topicId !== 'string' || typeof choice !== 'string' || !topicId || !choice) {
       return NextResponse.json({ error: 'topicId and choice are required' }, { status: 400 });
+    }
+
+    const topicSetting = await prisma.platformSettings.findFirst({
+      where: { section: 'voting', key: 'topics' },
+    });
+    let topics: any[] = [];
+    if (topicSetting?.value) {
+      try { topics = JSON.parse(topicSetting.value); } catch {}
+    }
+    if (topics.length === 0) topics = DEFAULT_TOPICS;
+    const topic = topics.find((t: any) => t.id === topicId);
+    if (!topic || !Array.isArray(topic.options) || !topic.options.includes(choice)) {
+      return NextResponse.json({ error: 'Invalid topic or option' }, { status: 400 });
+    }
+    if (topic.endsAt && new Date(topic.endsAt).getTime() < Date.now()) {
+      return NextResponse.json({ error: 'Voting on this topic has closed' }, { status: 409 });
     }
     
     let votes: Record<string, string> = {};

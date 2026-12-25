@@ -5,12 +5,12 @@ import Link from "next/link";
 import {
   RefreshCw, Plus, ArrowRight, Search, Heart, MapPin, Star, Package,
   Box, Sparkles, MessageCircle, Zap, Send, X, Loader2, Inbox, Clock,
-  Check, Ban, User, Truck, AlertTriangle, Shield, Timer,
+  Check, Ban, User, Truck, AlertTriangle, Shield, Timer, Mail, Copy, ThumbsUp, ThumbsDown, Gift, GraduationCap,
 } from "lucide-react";
 import { toast } from "sonner";
 
-const CATEGORIES = ["All", "Electronics", "Fashion", "Home & Garden", "Books", "Music", "Plants", "Sports"];
-const CONDITIONS = ["all", "New", "Like New", "Excellent", "Good", "Vintage"];
+const CATEGORIES = ["All", "Books & Textbooks", "Furniture", "Household & Kitchen", "Electronics", "Sustainable Fashion", "Eco Home", "Green Gadgets", "Recycled Items", "Skincare"];
+const CONDITIONS = ["all", "New", "Like New", "Refurbished", "Good", "Fair", "Poor"];
 
 const OFFER_TABS = ["Browse", "Sent Offers", "Received Offers"];
 const SWAP_TABS = ["Active Swaps", "Completed", "Disputes"];
@@ -40,6 +40,9 @@ export default function SellerSwapPage() {
   const [trackingInput, setTrackingInput] = useState("");
   const [disputeReason, setDisputeReason] = useState("");
   const [showDisputeModal, setShowDisputeModal] = useState<any>(null);
+  const [pilot, setPilot] = useState<{ authenticated: boolean; enrolled: boolean; welcomeTokens: number } | null>(null);
+  const [claiming, setClaiming] = useState(false);
+  const [ratedSwaps, setRatedSwaps] = useState<string[]>([]);
   const howItWorksRef = useRef<HTMLDivElement>(null);
 
   const fetchProposals = async (filter?: string) => {
@@ -56,18 +59,21 @@ export default function SellerSwapPage() {
       fetch("/api/ai/products?limit=100").then(r => r.json()).catch(() => []),
       fetch("/api/dashboard/overview", { credentials: "include" }).then(r => r.json()).catch(() => ({})),
       fetch("/api/swap/proposals", { credentials: "include" }).then(r => r.json()).catch(() => ({ proposals: [] })),
-    ]).then(([data, overview, propData]) => {
+      fetch("/api/pilot/join", { credentials: "include" }).then(r => r.json()).catch(() => null),
+      fetch("/api/pilot/satisfaction", { credentials: "include" }).then(r => r.json()).catch(() => ({})),
+    ]).then(([data, overview, propData, pilotData, satData]) => {
+      if (pilotData) setPilot(pilotData);
+      if (Array.isArray(satData?.ratedSwapIds)) setRatedSwaps(satData.ratedSwapIds);
       const allProducts = Array.isArray(data) ? data : [];
       const browseItems = allProducts.map((p: any, i: number) => ({
         id: p.id || `browse-${i}`, name: p.name || 'Product',
         category: p.category || 'General',
-        location: "Seller location",
         condition: p.condition || "Good",
         seller: p.shop?.name || 'CircuCity Seller',
         rating: p.rating || '—',
         tokens: Math.round(Number(p.price || 0) * 0.8),
         image: p.image || null, desc: p.description || "Sustainable product available for swap",
-        isMine: false, ownerId: p.shop?.ownerId || null,
+        isMine: Boolean(p.isMine), ownerId: null,
       }));
       const myCount = overview?.productsCount || 0;
       setProducts(browseItems); setMyItemCount(myCount);
@@ -96,7 +102,7 @@ export default function SellerSwapPage() {
     try {
       const res = await fetch("/api/ai/products?limit=100", { credentials: "include" });
       const data = await res.json();
-      const myProducts = Array.isArray(data) ? data.filter((p: any) => p.shop?.ownerId && p.status !== 'SOLD').map((p: any) => ({
+      const myProducts = Array.isArray(data) ? data.filter((p: any) => p.isMine).map((p: any) => ({
         id: p.id, name: p.name, price: p.price, tokens: Math.round(Number(p.price || 100) * 0.8),
       })) : [];
       setMySwapProducts(myProducts);
@@ -124,6 +130,33 @@ export default function SellerSwapPage() {
     } catch { toast.error("Failed"); }
   };
 
+  const claimWelcome = async () => {
+    setClaiming(true);
+    try {
+      const res = await fetch("/api/pilot/join", { method: "POST", credentials: "include", headers: { "Content-Type": "application/json" }, body: JSON.stringify({}) });
+      const data = await res.json();
+      if (res.ok && data.success) {
+        toast.success(data.message);
+        setEcoPoints(Number(data.ecoPoints || 0));
+        setPilot(prev => prev ? { ...prev, enrolled: true } : prev);
+      } else { toast.error(data.error || "Could not claim tokens"); }
+    } catch { toast.error("Could not claim tokens"); }
+    finally { setClaiming(false); }
+  };
+
+  const submitSatisfaction = async (swapId: string, satisfied: boolean) => {
+    try {
+      const res = await fetch("/api/pilot/satisfaction", { method: "POST", credentials: "include", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ swapId, satisfied }) });
+      const data = await res.json();
+      if (res.ok) { toast.success("Thanks for your feedback!"); setRatedSwaps(prev => [...prev, swapId]); }
+      else { toast.error(data.error || "Could not save feedback"); }
+    } catch { toast.error("Could not save feedback"); }
+  };
+
+  const copyEmail = async (email: string) => {
+    try { await navigator.clipboard.writeText(email); toast.success("Email copied"); } catch { toast.error("Copy failed"); }
+  };
+
   const handleAction = async (id: string, st: string, tracking?: string) => {
     try {
       const body: any = { id, status: st, tracking };
@@ -131,9 +164,10 @@ export default function SellerSwapPage() {
       const data = await res.json();
       if (res.ok) {
         const msgs: Record<string, string> = {
-          accepted: "Accepted! Both parties can now prepare items for shipping.",
+          accepted: "Accepted! Arrange the handover.",
+          received: "Receipt confirmed. Tokens released.",
           declined: "Declined. Tokens returned to buyer.", cancelled: "Cancelled. Tokens returned.",
-          shipped: "Marked as shipped!", completed: "Swap completed! Tokens released to seller.",
+          shipped: "Marked as sent!", completed: "Swap completed! Tokens released to seller.",
           disputed: "Dispute filed. Admin will review.",
         };
         toast.success(msgs[st] || `Status: ${st}`);
@@ -186,12 +220,27 @@ export default function SellerSwapPage() {
         <p className="text-xs text-cyan-600 mb-2 flex items-center gap-1"><Timer className="w-3 h-3"/> Inspection ends: {new Date(p.inspectionEndsAt).toLocaleString()}</p>
       )}
 
+      {/* Handover contact (shared with consent once accepted) */}
+      {p.partnerEmail && ['accepted', 'shipped', 'disputed'].includes(p.status) && (
+        <div className="mb-2 p-3 rounded-lg bg-green-50 border border-green-200">
+          <p className="text-xs font-semibold text-green-800 mb-1">Handover contact: {p.partnerName}</p>
+          <div className="flex items-center gap-2">
+            <a href={`mailto:${p.partnerEmail}?subject=${encodeURIComponent(`CircuCity swap: ${p.product?.name || 'item'}`)}`} className="flex-1 min-w-0 inline-flex items-center gap-1 text-sm text-[#2D5F3F] font-medium underline truncate"><Mail className="w-4 h-4 shrink-0"/><span className="truncate">{p.partnerEmail}</span></a>
+            <button onClick={() => copyEmail(p.partnerEmail)} className="p-2 rounded-lg bg-white border text-gray-600 hover:bg-gray-50" aria-label="Copy email"><Copy className="w-4 h-4"/></button>
+          </div>
+          <p className="text-[11px] text-green-700 mt-1">Agree a public campus spot (e.g. library or student union) to hand the item over.</p>
+        </div>
+      )}
+
       {/* Dispute info */}
       {p.status === 'disputed' && (
         <p className="text-xs text-orange-600 bg-orange-50 p-2 rounded-lg mb-2"><AlertTriangle className="w-3 h-3 inline mr-1"/>{p.disputeReason || "Under admin review"}</p>
       )}
 
       {/* Actions based on status */}
+      {p.incoming && p.status === 'pending' && (
+        <p className="text-[11px] text-gray-500 mb-2">Accepting shares your email with this member so you can arrange the handover.</p>
+      )}
       {p.incoming && p.status === 'pending' && (
         <div className="flex gap-2">
           <button onClick={() => handleAction(p.id, 'accepted')} className="flex-1 py-1.5 bg-green-500 text-white rounded-lg text-xs font-bold hover:bg-green-600"><Check className="w-3 h-3 inline mr-1"/> Accept</button>
@@ -205,20 +254,33 @@ export default function SellerSwapPage() {
         </div>
       )}
 
-      {(p.status === 'accepted' || p.status === 'preparing') && (
+      {p.incoming && p.status === 'accepted' && (
         <div className="space-y-2">
-          <p className="text-xs text-blue-600 font-medium">Pack your item. Add tracking and mark as shipped when ready.</p>
-          <div className="flex gap-2">
-            <input type="text" placeholder="Tracking number..." value={trackingInput} onChange={e => setTrackingInput(e.target.value)} className="flex-1 px-3 py-1.5 rounded-lg border text-xs focus:border-blue-500 outline-none" />
-            <button onClick={() => handleAction(p.id, 'shipped', trackingInput || undefined)} className="px-3 py-1.5 bg-purple-500 text-white rounded-lg text-xs font-bold hover:bg-purple-600 flex items-center gap-1"><Truck className="w-3 h-3"/> Mark Shipped</button>
+          <p className="text-xs text-blue-600 font-medium">Hand the item over, or post it and mark it as sent. Tokens reach you when the other member confirms receipt.</p>
+          <div className="flex flex-col sm:flex-row gap-2">
+            <input type="text" placeholder="Tracking number (if posted)" value={trackingInput} onChange={e => setTrackingInput(e.target.value)} className="flex-1 px-3 py-1.5 rounded-lg border text-xs focus:border-blue-500 outline-none" />
+            <button onClick={() => handleAction(p.id, 'shipped', trackingInput || undefined)} className="px-3 py-2 bg-purple-500 text-white rounded-lg text-xs font-bold hover:bg-purple-600 flex items-center justify-center gap-1"><Truck className="w-3 h-3"/> Mark as Sent</button>
           </div>
         </div>
       )}
 
-      {p.status === 'shipped' && (
+      {!p.incoming && (p.status === 'accepted' || p.status === 'shipped') && (
         <div className="space-y-2">
-          <p className="text-xs text-purple-600 font-medium">Waiting for both parties to mark as shipped.</p>
+          <p className="text-xs text-blue-600 font-medium">Confirm only once you have the item. This releases your tokens to the owner.</p>
+          <button onClick={() => { if (confirm('Confirm that you have received the item?')) handleAction(p.id, 'received'); }} className="w-full py-2 bg-green-600 text-white rounded-lg text-xs font-bold hover:bg-green-700"><Check className="w-3 h-3 inline mr-1"/> I have received it</button>
         </div>
+      )}
+
+      {p.status === 'accepted' && (
+        <button onClick={() => { if (confirm('Cancel this swap and return the tokens?')) handleAction(p.id, 'cancelled'); }} className="mt-2 w-full py-1.5 bg-gray-200 text-gray-600 rounded-lg text-xs font-bold hover:bg-gray-300"><X className="w-3 h-3 inline mr-1"/> Cancel Swap</button>
+      )}
+
+      {(p.status === 'accepted' || p.status === 'shipped') && (
+        <button onClick={() => { setDisputeReason(""); setShowDisputeModal(p); }} className="mt-2 w-full py-1.5 bg-orange-50 text-orange-700 border border-orange-200 rounded-lg text-xs font-bold hover:bg-orange-100"><AlertTriangle className="w-3 h-3 inline mr-1"/> Report Issue</button>
+      )}
+
+      {p.incoming && p.status === 'shipped' && (
+        <p className="text-xs text-purple-600 font-medium">Sent. Waiting for the other member to confirm receipt.</p>
       )}
 
       {p.status === 'delivered' && (
@@ -241,6 +303,20 @@ export default function SellerSwapPage() {
       {p.status === 'completed' && (
         <p className="text-xs text-green-600 font-medium"><Check className="w-3 h-3 inline mr-1"/>Swap completed! {p.incoming ? `You earned ${p.amount} tokens.` : "Thanks for participating!"}</p>
       )}
+
+      {p.status === 'completed' && (
+        ratedSwaps.includes(p.id) ? (
+          <p className="mt-2 text-[11px] text-gray-500">Thanks — your feedback was recorded.</p>
+        ) : (
+          <div className="mt-2 p-2 rounded-lg bg-white border">
+            <p className="text-xs font-medium text-gray-700 mb-2">How was this exchange?</p>
+            <div className="flex gap-2">
+              <button onClick={() => submitSatisfaction(p.id, true)} className="flex-1 py-2 bg-green-500 text-white rounded-lg text-xs font-bold hover:bg-green-600"><ThumbsUp className="w-3 h-3 inline mr-1"/> Satisfied</button>
+              <button onClick={() => submitSatisfaction(p.id, false)} className="flex-1 py-2 bg-gray-200 text-gray-700 rounded-lg text-xs font-bold hover:bg-gray-300"><ThumbsDown className="w-3 h-3 inline mr-1"/> Needs improvement</button>
+            </div>
+          </div>
+        )
+      )}
     </div>
   );
 
@@ -262,12 +338,26 @@ export default function SellerSwapPage() {
 
   return (
     <div className="space-y-6">
+      {/* MDU pilot welcome tokens */}
+      {pilot?.authenticated && !pilot.enrolled && (
+        <div className="rounded-2xl border border-[#F4D35E] bg-[#FDF8E4] p-4 flex flex-col sm:flex-row sm:items-center gap-3">
+          <div className="flex items-center gap-3 flex-1">
+            <GraduationCap className="w-8 h-8 text-[#2D5F3F] shrink-0"/>
+            <div>
+              <p className="font-bold text-sm text-[#2D5F3F]">MDU Circular Pilot: claim {pilot.welcomeTokens} Welcome EcoTokens</p>
+              <p className="text-xs text-gray-600">Starter tokens let you make your first swap right away.</p>
+            </div>
+          </div>
+          <button onClick={claimWelcome} disabled={claiming} className="inline-flex items-center justify-center gap-2 px-4 py-2.5 bg-[#2D5F3F] text-white rounded-xl text-sm font-bold hover:bg-[#1a3a28] disabled:opacity-60">{claiming ? <Loader2 className="w-4 h-4 animate-spin"/> : <Gift className="w-4 h-4"/>} Claim tokens</button>
+        </div>
+      )}
+
       {/* Hero Banner */}
       <div className="bg-gradient-to-r from-[#2D5F3F] via-[#3a7a52] to-[#2D5F3F] rounded-2xl p-8 text-white relative overflow-hidden">
         <div className="relative z-10">
           <span className="inline-block px-3 py-1 bg-[#F4D35E] text-[#2D5F3F] text-xs font-bold rounded-full mb-4">CircuCity Swap</span>
           <h1 className="text-3xl font-bold mb-2">Circular Economy Marketplace</h1>
-          <p className="text-green-200 max-w-xl mb-6">Swap products with EcoTokens. Tokens are held in escrow until both parties confirm delivery.</p>
+          <p className="text-green-200 max-w-xl mb-6">Swap products with EcoTokens. Tokens are held until the receiver confirms they have the item.</p>
           <div className="flex gap-3">
             <Link href="/dashboard/seller/products/new" className="inline-flex items-center gap-2 px-5 py-2.5 bg-[#F4D35E] text-[#2D5F3F] rounded-xl font-bold text-sm hover:bg-white transition-colors"><Plus className="w-4 h-4"/> List an Item</Link>
             <button onClick={scrollToHowItWorks} className="inline-flex items-center gap-2 px-5 py-2.5 bg-white/20 text-white rounded-xl font-bold text-sm hover:bg-white/30">How it Works</button>
@@ -314,12 +404,16 @@ export default function SellerSwapPage() {
                       <span className="absolute top-2 left-2 px-2 py-0.5 bg-white/90 rounded-full text-[10px] font-semibold">{item.category}</span>
                     </div>
                     <div className="p-3 space-y-1.5">
-                      <div className="flex items-center gap-1 text-xs text-gray-400"><MapPin className="w-3 h-3"/>{item.location} · <span className="text-[#2D5F3F] font-medium">{item.condition}</span></div>
+                      <div className="flex items-center gap-1 text-xs text-gray-400"><span className="text-[#2D5F3F] font-medium">{item.condition}</span></div>
                       <h3 className="font-bold text-sm line-clamp-1">{item.name}</h3>
-                      <div className="flex items-center gap-1 text-xs"><div className="w-4 h-4 rounded-full bg-gray-200 flex items-center justify-center text-[8px] font-bold">{item.seller.charAt(0)}</div>{item.seller}<Star className="w-3 h-3 fill-yellow-500 text-yellow-500"/>{item.rating}</div>
+                      <div className="flex items-center gap-1 text-xs"><div className="w-4 h-4 rounded-full bg-gray-200 flex items-center justify-center text-[8px] font-bold">{item.seller.charAt(0)}</div>{item.seller}</div>
                       <div className="flex items-center justify-between pt-1 border-t">
                         <p className="font-bold text-[#2D5F3F] text-sm">{item.tokens} <span className="text-xs font-normal text-gray-400">Tokens</span></p>
-                        <button onClick={() => handleMakeOffer(item)} className="flex items-center gap-1 px-3 py-1.5 bg-[#2D5F3F] text-white text-xs font-bold rounded-lg hover:bg-[#1a3a28]"><ArrowRight className="w-3 h-3"/> Offer</button>
+                        {item.isMine ? (
+                          <span className="px-3 py-1.5 bg-gray-100 text-gray-500 text-xs font-semibold rounded-lg">Your item</span>
+                        ) : (
+                          <button onClick={() => handleMakeOffer(item)} className="flex items-center gap-1 px-3 py-1.5 bg-[#2D5F3F] text-white text-xs font-bold rounded-lg hover:bg-[#1a3a28]"><ArrowRight className="w-3 h-3"/> Offer</button>
+                        )}
                       </div>
                     </div>
                   </div>
@@ -413,6 +507,7 @@ export default function SellerSwapPage() {
               <div><label className="block text-sm font-medium mb-1.5">EcoToken Offer</label><input type="number" value={offerAmount} onChange={e => setOfferAmount(e.target.value)} className="w-full px-4 py-2.5 rounded-xl border focus:border-[#2D5F3F] outline-none text-sm"/></div>
               <div><label className="block text-sm font-medium mb-1.5">Message</label><textarea value={offerMessage} onChange={e => setOfferMessage(e.target.value)} rows={3} placeholder="Hi! I'm interested..." className="w-full px-4 py-2.5 rounded-xl border focus:border-[#2D5F3F] outline-none text-sm resize-none"/></div>
               <p className="text-xs text-gray-400">Your balance: {ecoPoints.toLocaleString()} tokens. Tokens held in escrow until completion.</p>
+              <p className="text-xs text-gray-500 bg-gray-50 p-2 rounded-lg">When an offer is accepted, your email is shared with your swap partner (and theirs with you) so you can arrange campus pickup or shipping.</p>
               <button onClick={submitOffer} className="w-full py-3 rounded-xl bg-[#2D5F3F] text-white font-bold hover:bg-[#1a3a28] flex items-center justify-center gap-2"><Send className="w-4 h-4"/> Send Offer</button>
             </div>
           </div>
@@ -439,9 +534,9 @@ export default function SellerSwapPage() {
         <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-8">
           {[
             { icon: Box, title: "Make an Offer", desc: "Browse items, propose a swap with EcoTokens. Tokens are held in escrow." },
-            { icon: Check, title: "Accept & Prepare", desc: "Both parties accept and prepare items for shipping." },
-            { icon: Truck, title: "Ship & Track", desc: "Each party ships their item with tracking. Both confirm delivery." },
-            { icon: Shield, title: "Inspect & Complete", desc: "72-hour inspection. Confirm or dispute. Tokens released on completion." }
+            { icon: Check, title: "Owner Accepts", desc: "The owner accepts or declines. A declined offer is refunded." },
+            { icon: Truck, title: "Hand Over", desc: "Meet to hand the item over, or post it with tracking." },
+            { icon: Shield, title: "Confirm Receipt", desc: "The receiver confirms, and the tokens go to the owner." }
           ].map((s, i) => (
             <div key={i} className="text-center"><div className="w-16 h-16 rounded-2xl bg-green-50 flex items-center justify-center mx-auto mb-4"><s.icon className="w-8 h-8 text-[#2D5F3F]"/></div><h3 className="font-bold mb-2">{s.title}</h3><p className="text-sm text-gray-500">{s.desc}</p></div>
           ))}
@@ -451,7 +546,7 @@ export default function SellerSwapPage() {
       {/* CTA */}
       <div className="bg-gradient-to-r from-[#2D5F3F] to-[#1a3a28] rounded-2xl p-8 text-center text-white">
         <h2 className="text-2xl font-bold mb-2">Ready to Start Swapping?</h2>
-        <p className="text-green-200 mb-6">Tokens are escrowed until both parties confirm — safe for everyone.</p>
+        <p className="text-green-200 mb-6">Tokens are held until the receiver confirms — safe for everyone.</p>
         <Link href="/dashboard/seller/products/new" className="inline-flex items-center gap-2 px-8 py-3 bg-[#F4D35E] text-[#2D5F3F] rounded-xl font-bold text-lg hover:bg-white"><Plus className="w-5 h-5"/> List Your First Item</Link>
       </div>
     </div>

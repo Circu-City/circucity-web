@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { auth } from '@clerk/nextjs/server';
 import prisma from '@/lib/prisma';
+import { canAccessOrder } from '@/lib/order-access';
 import { getPostNordClient } from '@/lib/postnord';
 import { getShipmondoShipment } from '@/lib/shipmondo';
 
@@ -32,16 +33,7 @@ export async function GET(
             return NextResponse.json({ error: 'Shipment not found' }, { status: 404 });
         }
 
-        const userRole = await prisma.user.findUnique({
-            where: { id: userId },
-            select: { role: true },
-        });
-
-        if (
-            shipment.order.userId !== userId &&
-            userRole?.role !== 'SELLER' &&
-            userRole?.role !== 'ADMIN'
-        ) {
+        if (!(await canAccessOrder(userId, shipment.orderId))) {
             return NextResponse.json({ error: 'Forbidden' }, { status: 403 });
         }
 

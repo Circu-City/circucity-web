@@ -18,7 +18,7 @@ const fadeUpItem = {
 };
 
 export function Hero() {
-    const [ratings, setRatings] = useState({ avgRating: 4.9, totalCustomers: 80000 });
+    const [ratings, setRatings] = useState({ avgRating: 0, totalCustomers: 0 });
 
     useEffect(() => {
         fetch('/api/reviews/stats')
@@ -45,7 +45,7 @@ export function Hero() {
                 >
                     <motion.div variants={fadeUpItem} className="inline-flex items-center gap-2 px-4 py-2 bg-white rounded-full shadow-sm mb-6">
                         <ShoppingBag className="w-4 h-4 text-[#2D5F3F]" />
-                        <span className="text-sm font-medium text-gray-800">100% Eco-Friendly & Sustainable</span>
+                        <span className="text-sm font-medium text-gray-800">Pre-loved and sustainable finds</span>
                     </motion.div>
 
                     <motion.h1 variants={fadeUpItem} className="mb-6 text-4xl font-bold leading-tight text-neutral-900 sm:text-5xl md:text-6xl lg:text-7xl">
@@ -65,7 +65,7 @@ export function Hero() {
                         </Link>
                     </motion.div>
 
-                    <motion.div variants={fadeUpItem} className="flex items-center gap-4">
+                    <motion.div variants={fadeUpItem} className={ratings.totalCustomers >= 10 ? "flex items-center gap-4" : "hidden"}>
                         <div className="flex -space-x-4">
                             {[
                                 'https://images.unsplash.com/photo-1494790108377-be9c29b29330?w=100',

@@ -26,6 +26,7 @@ export async function GET() {
                 clearingNumber: true,
                 accountNumber: true,
                 swiftIban: true,
+                city: true,
             }
         });
 
@@ -73,6 +74,7 @@ export async function PATCH(req: Request) {
         if (clearingNumber !== undefined) data.clearingNumber = clearingNumber;
         if (accountNumber !== undefined) data.accountNumber = accountNumber;
         if (swiftIban !== undefined) data.swiftIban = swiftIban;
+        if (typeof body.location === 'string') data.city = body.location.trim().slice(0, 80) || null;
 
         const updatedShop = await prisma.shop.update({
             where: { ownerId: userId },

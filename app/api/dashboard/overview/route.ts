@@ -30,7 +30,7 @@ export async function GET() {
     const totalSpent = orders.reduce((sum, o) => sum + Number(o.total), 0);
     const pendingOrders = orders.filter(o => ['PENDING', 'PAID', 'SHIPPED'].includes(o.status)).length;
     const dbPoints = Number(user?.ecoPoints || 0);
-    const ecoPoints = dbPoints > 0 ? dbPoints : Math.round(totalSpent * 10);
+    const ecoPoints = dbPoints;
 
     return NextResponse.json({
       stats: { totalOrders, totalSpent, pendingOrders, ecoPoints, totalCo2Saved: Number(user?.totalCo2Saved || 0) },

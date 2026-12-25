@@ -9,13 +9,15 @@ import { SignInButton, SignedIn, SignedOut, UserButton } from '@clerk/nextjs';
 import { CartButton } from '@/components/cart/CartButton';
 import { SearchBar } from '@/components/layout/SearchBar';
 import { NotificationBell } from '@/components/notifications/NotificationBell';
+import { useLanguage } from '@/components/context/LanguageContext';
 
 const NAV_CATEGORIES = [
-  { name: 'Skincare', slug: 'Skincare' },
-  { name: 'Eco Home', slug: 'Eco Home' },
-  { name: 'Green Gadgets', slug: 'Green Gadgets' },
-  { name: 'Recycled Items', slug: 'Recycled Items' },
+  { name: 'Books & Textbooks', slug: 'Books & Textbooks' },
+  { name: 'Furniture', slug: 'Furniture' },
+  { name: 'Household & Kitchen', slug: 'Household & Kitchen' },
+  { name: 'Electronics', slug: 'Electronics' },
   { name: 'Sustainable Fashion', slug: 'Sustainable Fashion' },
+  { name: 'Eco Home', slug: 'Eco Home' },
 ];
 
 function CategoryNav() {
@@ -63,6 +65,7 @@ function CategoryNav() {
 
 export function Header({ isAdmin = false, isSeller = false, hideNavigation = false }: { isAdmin?: boolean; isSeller?: boolean; hideNavigation?: boolean }) {
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
+  const { language, setLanguage, t } = useLanguage();
 
   return (
     <header className="bg-white shadow-sm sticky top-0 z-50">
@@ -71,19 +74,25 @@ export function Header({ isAdmin = false, isSeller = false, hideNavigation = fal
           <div className="max-w-7xl mx-auto flex justify-between items-center">
             <div className="flex items-center gap-2">
               <Leaf className="w-4 h-4" />
-              <span className="text-sm">Free shipping on eco-friendly orders over 2000 kr / €200</span>
+              <span className="text-sm">{t('free_shipping')}</span>
             </div>
             <div className="hidden md:flex items-center gap-4 text-sm">
-              <Link href="/swap" className="hover:text-[#F4D35E] transition-colors">Swap Market</Link>
-              <Link href="/eco-tokens" className="hover:text-[#F4D35E] transition-colors">Eco Tokens</Link>
-              <Link href="/dashboard/buyer" className="hover:text-[#F4D35E] transition-colors">Track Impact</Link>
-              {!isSeller && <Link href="/become-seller" className="hover:text-[#F4D35E] transition-colors">Become a Seller</Link>}
-              <Link href="/leaderboard" className="hover:text-[#F4D35E] transition-colors">Leaderboard</Link>
-              <div className="flex items-center gap-1 cursor-pointer hover:text-[#F4D35E] transition-colors pl-4 border-l border-white/20">
+              <Link href="/mdu" className="hover:text-[#F4D35E] transition-colors font-semibold">{t('mdu_pilot')}</Link>
+              <Link href="/swap" className="hover:text-[#F4D35E] transition-colors">{t('swap_market')}</Link>
+              <Link href="/eco-tokens" className="hover:text-[#F4D35E] transition-colors">{t('eco_tokens')}</Link>
+              <Link href="/dashboard/buyer" className="hover:text-[#F4D35E] transition-colors">{t('track_impact')}</Link>
+              {!isSeller && <Link href="/become-seller" className="hover:text-[#F4D35E] transition-colors">{t('become_seller')}</Link>}
+              <Link href="/leaderboard" className="hover:text-[#F4D35E] transition-colors">{t('leaderboard')}</Link>
+              <button
+                type="button"
+                onClick={() => setLanguage(language === 'EN' ? 'SE' : 'EN')}
+                aria-label="Switch language"
+                className="flex items-center gap-1 cursor-pointer hover:text-[#F4D35E] transition-colors pl-4 border-l border-white/20"
+              >
                 <Globe className="w-4 h-4" />
-                <span>US / EN</span>
+                <span>{language === 'SE' ? 'SE / SV' : 'SE / EN'}</span>
                 <ChevronDown className="w-3 h-3" />
-              </div>
+              </button>
             </div>
           </div>
         </div>
@@ -113,12 +122,10 @@ export function Header({ isAdmin = false, isSeller = false, hideNavigation = fal
             <CartButton />
 
             <SignedOut>
-              <SignInButton mode="modal">
-                <button className="hidden md:flex items-center gap-2 hover:text-[#2D5F3F] transition-colors">
+              <Link href="/sign-in" className="hidden md:flex items-center gap-2 hover:text-[#2D5F3F] transition-colors">
                   <User className="w-6 h-6" />
                   <span className="text-sm font-medium">Sign In</span>
-                </button>
-              </SignInButton>
+                </Link>
             </SignedOut>
 
             <SignedIn>
@@ -235,12 +242,10 @@ export function Header({ isAdmin = false, isSeller = false, hideNavigation = fal
 
           <div className="pt-4 mt-4 border-t border-white/20 flex flex-col gap-4">
             <SignedOut>
-              <SignInButton mode="modal">
-                <button className="flex items-center gap-2 text-white hover:text-[#F4D35E] transition-colors w-full text-left">
+              <Link href="/sign-in" onClick={() => setMobileMenuOpen(false)} className="flex items-center gap-2 text-white hover:text-[#F4D35E] transition-colors w-full text-left">
                   <User className="w-5 h-5" />
                   <span className="font-medium">Sign In / Register</span>
-                </button>
-              </SignInButton>
+                </Link>
             </SignedOut>
             <SignedIn>
               <Link href="/wishlist" onClick={() => setMobileMenuOpen(false)} className="flex items-center gap-2 text-white hover:text-[#F4D35E] transition-colors">

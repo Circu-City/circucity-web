@@ -34,13 +34,13 @@ export function Partner() {
                             <div className="grid grid-cols-1 sm:grid-cols-3 gap-6 mb-10">
                                 <div className="bg-white/5 backdrop-blur-sm rounded-2xl p-4 border border-white/10">
                                     <Users className="w-6 h-6 text-[#F4D35E] mb-3" />
-                                    <div className="text-2xl font-bold text-white">28+</div>
-                                    <p className="text-sm text-gray-400">Active Sellers</p>
+                                    <div className="text-2xl font-bold text-white">PostNord</div>
+                                    <p className="text-sm text-gray-400">Shipping labels built in</p>
                                 </div>
                                 <div className="bg-white/5 backdrop-blur-sm rounded-2xl p-4 border border-white/10">
                                     <TrendingUp className="w-6 h-6 text-[#F4D35E] mb-3" />
-                                    <div className="text-2xl font-bold text-white">+45%</div>
-                                    <p className="text-sm text-gray-400">Avg. Sales Growth</p>
+                                    <div className="text-2xl font-bold text-white">Eco tokens</div>
+                                    <p className="text-sm text-gray-400">Rewards for sustainable buyers</p>
                                 </div>
                                 <div className="bg-white/5 backdrop-blur-sm rounded-2xl p-4 border border-white/10">
                                     <ShieldCheck className="w-6 h-6 text-[#F4D35E] mb-3" />
@@ -48,6 +48,8 @@ export function Partner() {
                                     <p className="text-sm text-gray-400">Listing Fees</p>
                                 </div>
                             </div>
+
+                            <p className="text-sm text-gray-300 mb-6 max-w-md">We are just opening. Sellers who join now are among the first on CircuCity,.</p>
 
                             <Link href="/become-seller" className="inline-flex items-center gap-2 px-8 py-4 bg-[#F4D35E] text-[#2D5F3F] rounded-full font-bold hover:bg-white transition-all shadow-lg hover:shadow-xl text-lg">
                                 Become a Seller <ArrowRight className="w-5 h-5" />
@@ -60,19 +62,7 @@ export function Partner() {
                                 <div className="w-full h-full rounded-full border-[6px] border-white/20 overflow-hidden shadow-2xl">
                                     <img src="https://images.unsplash.com/photo-1556742049-0cfed4f6a45d?w=800" alt="Business owner" className="w-full h-full object-cover" />
                                 </div>
-                                <motion.div
-                                    className="absolute -bottom-4 -left-6 bg-white p-4 rounded-2xl shadow-xl flex items-center gap-3"
-                                    animate={{ y: [0, -8, 0] }}
-                                    transition={{ duration: 3, repeat: Infinity }}
-                                >
-                                    <div className="p-2.5 bg-green-100 rounded-xl">
-                                        <TrendingUp className="w-5 h-5 text-green-600" />
-                                    </div>
-                                    <div>
-                                        <div className="font-bold text-neutral-900 text-sm">+45% Sales</div>
-                                        <div className="text-xs text-gray-500">Partner growth</div>
-                                    </div>
-                                </motion.div>
+                                
                             </div>
                         </div>
                     </div>

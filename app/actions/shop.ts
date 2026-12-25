@@ -86,6 +86,7 @@ export async function registerShop(formData: FormData): Promise<RegisterShopStat
                     name: shopName,
                     description: description,
                     ownerId: userId,
+                    status: 'ACTIVE',
                     sellerType: sellerType || 'PRIVATE',
                     ...(sellerType === 'BUSINESS' && {
                         organizationNumber: organizationNumber

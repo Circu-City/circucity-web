@@ -1,8 +1,10 @@
 import { NextRequest, NextResponse } from "next/server";
+import { auth } from "@clerk/nextjs/server";
 import prisma from "@/lib/prisma";
 
 export async function GET(req: NextRequest) {
     try {
+        const { userId } = await auth();
         const { searchParams } = new URL(req.url);
         const type = searchParams.get('type') || 'users';
         const metric = searchParams.get('metric') || 'ecoPoints';
@@ -24,7 +26,10 @@ export async function GET(req: NextRequest) {
 
         if (type === 'users') {
             const users = await prisma.user.findMany({
-                where: timeframe !== 'all' ? { createdAt: dateFilter } : {},
+                where: {
+                    role: { not: 'ADMIN' },
+                    ...(timeframe !== 'all' ? { createdAt: dateFilter } : {}),
+                },
                 orderBy,
                 take: 100,
                 select: {
@@ -36,8 +41,11 @@ export async function GET(req: NextRequest) {
                 },
             });
 
-            const serialized = users.map((u) => ({
-                ...u,
+            const serialized = users.map((u, idx) => ({
+                rank: idx + 1,
+                name: u.name || 'Eco Member',
+                image: u.image,
+                isCurrentUser: Boolean(userId && u.id === userId),
                 ecoPoints: Number(u.ecoPoints) || 0,
                 totalCo2Saved: Number(u.totalCo2Saved) || 0,
             }));
@@ -47,7 +55,10 @@ export async function GET(req: NextRequest) {
 
         if (type === 'companies') {
             const companies = await prisma.shop.findMany({
-                where: timeframe !== 'all' ? { createdAt: dateFilter } : {},
+                where: {
+                    status: 'ACTIVE',
+                    ...(timeframe !== 'all' ? { createdAt: dateFilter } : {}),
+                },
                 orderBy,
                 take: 100,
                 select: {

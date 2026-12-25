@@ -7,7 +7,7 @@ const RAG_URL = process.env.RAG_API_URL?.replace(/\/+$/, '') || 'http://localhos
 
 async function getFullProductCatalog() {
   const products = await prisma.product.findMany({
-    where: { status: 'ACTIVE' },
+    where: { status: 'ACTIVE', moderationStatus: 'APPROVED', shop: { status: 'ACTIVE' } },
     include: { category: true, shop: { select: { name: true } } },
     orderBy: { createdAt: 'desc' },
   });
@@ -69,12 +69,17 @@ export async function GET() {
             {
               id: 'shipping',
               title: 'Shipping & Delivery',
-              content: 'CircuCity offers shipping through PostNord (2-5 business days) and Shipmondo (5% discount). Free shipping on orders over 2000 SEK. We ship to Sweden, Denmark, Norway, Finland, and Germany. International orders may take 5-10 business days.',
+              content: 'CircuCity offers shipping through PostNord (2-5 business days) and Shipmondo (5% discount). 25% Swedish VAT is added to shipping at checkout. We ship to Sweden, Denmark, Norway, Finland, and Germany.',
             },
             {
               id: 'returns',
-              title: 'Returns & Refunds',
-              content: 'Returns are accepted within 14 days of delivery. Items must be in original condition. Contact support@circucity.com to initiate a return. Refunds are processed within 5-10 business days. Eco-friendly packaging is encouraged for all returns.',
+              title: 'Buyer Protection & Refunds',
+              content: 'For pre-owned items bought on CircuCity, buyers have 2 days after delivery to report an issue (item not received, damaged, or significantly not as described) using "Report a Problem" on the order page. Contact support@circucity.com for help.',
+            },
+            {
+              id: 'mdu-swap',
+              title: 'MDU Student Circular Pilot & Swaps',
+              content: 'Mälardalen University (MDU) students receive 200 Welcome EcoTokens to swap textbooks, furniture, clothes, and household items on campus. EcoTokens are held in escrow until the receiver confirms receipt.',
             },
             {
               id: 'sustainability',

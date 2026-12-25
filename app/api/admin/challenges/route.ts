@@ -41,7 +41,7 @@ export async function GET() {
         icon: 'shopping-bag',
         target: 10000,
         unit: 'orders',
-        deadline: new Date(new Date().getFullYear(), 8, 30).toISOString(),
+        deadline: '2027-06-30T23:59:59.000Z',
         badge: 'Community Champion',
       },
       {

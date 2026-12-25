@@ -8,6 +8,7 @@ import {
     ShoppingBag,
     RefreshCw,
     BarChart3,
+    Banknote,
     Store,
     LifeBuoy,
     LogOut
@@ -19,6 +20,7 @@ const menuItems = [
     { name: 'Products', href: '/dashboard/seller/products', icon: Package },
     { name: 'Orders', href: '/dashboard/seller/orders', icon: ShoppingBag },
     { name: 'Swap Market', href: '/dashboard/seller/swap', icon: RefreshCw },
+    { name: 'Payouts', href: '/dashboard/seller/payouts', icon: Banknote },
     { name: 'Analytics', href: '/dashboard/seller/analytics', icon: BarChart3 },
     { name: 'My Store', href: '/dashboard/seller/settings', icon: Store },
     { name: 'Support', href: '/dashboard/seller/support', icon: LifeBuoy },

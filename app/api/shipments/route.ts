@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from 'next/server';
 import { auth } from '@clerk/nextjs/server';
 import { UTApi } from "uploadthing/server";
 import prisma from '@/lib/prisma';
+import { canAccessOrder } from '@/lib/order-access';
 import { getPostNordClient } from '@/lib/postnord';
 import { createShipmondoShipment, getShipmondoShipment } from '@/lib/shipmondo';
 import { sendNotification } from '@/lib/notifications';
@@ -189,6 +190,10 @@ export async function POST(request: NextRequest) {
             }
         }
 
+        if (!shipmentResponse.labelUrl && uploadDebugInfo.status !== 'success') {
+            console.warn(`[Shipments] Label for ${shipmentResponse.trackingNumber} not saved to storage:`, uploadDebugInfo.status, uploadDebugInfo.details?.message || uploadDebugInfo.error || '');
+        }
+
         const shipment = await prisma.shipment.create({
             data: {
                 orderId,
@@ -319,15 +324,8 @@ export async function GET(request: NextRequest) {
             return NextResponse.json({ error: 'Order not found' }, { status: 404 });
         }
 
-        if (order.userId !== userId) {
-            const user = await prisma.user.findUnique({
-                where: { id: userId },
-                select: { role: true },
-            });
-
-            if (user?.role !== 'SELLER' && user?.role !== 'ADMIN') {
-                return NextResponse.json({ error: 'Forbidden' }, { status: 403 });
-            }
+        if (!(await canAccessOrder(userId, orderId))) {
+            return NextResponse.json({ error: 'Forbidden' }, { status: 403 });
         }
 
         const shipments = await prisma.shipment.findMany({

@@ -1,6 +1,6 @@
 "use client";
 
-import React, { createContext, useContext, useState, ReactNode } from 'react';
+import React, { createContext, useContext, useEffect, useState, ReactNode } from 'react';
 
 type Language = 'EN' | 'SE';
 
@@ -14,29 +14,49 @@ const LanguageContext = createContext<LanguageContextType | undefined>(undefined
 
 const translations: Record<Language, Record<string, string>> = {
     EN: {
-        "free_shipping": "⚡ Free shipping on eco-friendly orders over 2000 kr",
-        "swap_market": "Swap Market",
-        "eco_tokens": "Eco Tokens",
-        "track_impact": "Track Impact",
-        "become_seller": "Become a Seller",
-        "leaderboard": "Leaderboard"
+        free_shipping: 'Buy, sell and swap pre-loved items',
+        swap_market: 'Swap Market',
+        eco_tokens: 'Eco Tokens',
+        track_impact: 'Track Impact',
+        become_seller: 'Become a Seller',
+        leaderboard: 'Leaderboard',
+        mdu_pilot: 'MDU Pilot',
+        home: 'Home',
+        sign_in: 'Sign In',
+        orders: 'Orders',
+        cart: 'Cart',
     },
     SE: {
-        "free_shipping": "⚡ Fri frakt på miljövänliga beställningar över 2000 kr",
-        "swap_market": "Bytesmarknad",
-        "eco_tokens": "Eko-poäng",
-        "track_impact": "Spåra Inverkan",
-        "become_seller": "Bli Säljare",
-        "leaderboard": "Topplista"
-    }
+        free_shipping: 'Köp, sälj och byt begagnade saker',
+        swap_market: 'Bytesmarknad',
+        eco_tokens: 'EcoTokens',
+        track_impact: 'Spåra påverkan',
+        become_seller: 'Bli säljare',
+        leaderboard: 'Topplista',
+        mdu_pilot: 'MDU-pilot',
+        home: 'Hem',
+        sign_in: 'Logga in',
+        orders: 'Ordrar',
+        cart: 'Varukorg',
+    },
 };
 
 export function LanguageProvider({ children }: { children: ReactNode }) {
-    const [language, setLanguage] = useState<Language>('EN');
+    const [language, setLanguageState] = useState<Language>('EN');
 
-    const t = (key: string) => {
-        return translations[language][key] || key;
+    useEffect(() => {
+        try {
+            const saved = localStorage.getItem('cc_lang');
+            if (saved === 'SE' || saved === 'EN') setLanguageState(saved);
+        } catch {}
+    }, []);
+
+    const setLanguage = (lang: Language) => {
+        setLanguageState(lang);
+        try { localStorage.setItem('cc_lang', lang); } catch {}
     };
+
+    const t = (key: string) => translations[language][key] || key;
 
     return (
         <LanguageContext.Provider value={{ language, setLanguage, t }}>

@@ -6,6 +6,7 @@ import prisma from '@/lib/prisma';
 import { stripe } from '@/lib/stripe';
 import { sendWelcomeEmail } from '@/lib/email';
 import { syncClerkUser } from '@/lib/sync-clerk-user';
+import { deleteOrAnonymizeUser } from '@/lib/gdpr-delete-user';
 
 export async function POST(req: Request) {
     console.log('=== CLERK WEBHOOK RECEIVED ===');
@@ -172,9 +173,9 @@ export async function POST(req: Request) {
         console.log('Deleting user:', id);
 
         try {
-            await prisma.user.delete({
-                where: { id: id as string },
-            });
+            if (id) {
+                await deleteOrAnonymizeUser(id as string, 'CLERK_WEBHOOK');
+            }
 
             console.log('✅ User deleted successfully');
         } catch (error: any) {

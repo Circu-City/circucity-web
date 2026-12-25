@@ -1,37 +1,37 @@
 "use client";
 
 import { useState, useEffect } from "react";
-import { useRouter } from "next/navigation";
 import Link from "next/link";
 import {
-  Zap, Award, Gift, Leaf, Star, ShoppingBag, Users, Share2, CalendarCheck,
+  Zap, Award, Gift, Leaf, Star, ShoppingBag, Share2, CalendarCheck,
   TrendingUp, Recycle, Medal, CheckCircle2, Lock, ArrowRight, Clock,
-  MessageSquare, UserPlus,
+  MessageSquare, UserPlus, GraduationCap, Copy, RefreshCw,
 } from "lucide-react";
 import { toast } from "sonner";
 
 interface BadgeItem { id: string; name: string; icon: any; unlocked: boolean; }
-interface Reward { name: string; cost: number; icon: any; locked: boolean; }
+interface Reward { id: string; name: string; cost: number; icon: any; locked: boolean; }
 
 const EARN_METHODS = [
-  { icon: ShoppingBag, title: 'Make a Purchase', desc: '10 tokens per 1 kr spent', action: '/products' },
-  { icon: MessageSquare, title: 'Write a Review', desc: '50 tokens per review', action: '/dashboard/orders' },
-  { icon: UserPlus, title: 'Refer a Friend', desc: '500 tokens per referral', action: 'referral' },
+  { icon: GraduationCap, title: 'MDU Student Pilot Welcome', desc: '200 starter tokens for MDU pilot participants', action: 'pilot' },
+  { icon: RefreshCw, title: 'Complete a Circular Swap', desc: 'Earn tokens directly when students swap for your items', action: '/dashboard/seller/swap' },
+  { icon: ShoppingBag, title: 'Make a Purchase', desc: '1 token per 10 kr spent', action: '/products' },
+  { icon: MessageSquare, title: 'Write a Verified Review', desc: '50 tokens per verified review', action: '/dashboard/orders' },
+  { icon: UserPlus, title: 'Refer a Friend', desc: '500 tokens on their first order', action: 'referral' },
   { icon: CalendarCheck, title: 'Daily Login', desc: '10 tokens each day', action: null },
-  { icon: Share2, title: 'Share on Social', desc: '25 tokens per share', action: 'share' },
+  { icon: Share2, title: 'Share on Social', desc: '25 tokens once per day', action: 'share' },
 ];
 
 const REWARDS: Reward[] = [
-  { name: '5 kr Off Next Order', cost: 500, icon: Gift, locked: false },
-  { name: 'Free Shipping', cost: 750, icon: Gift, locked: false },
-  { name: '10 kr Off Next Order', cost: 1000, icon: Gift, locked: false },
-  { name: 'Exclusive Product Access', cost: 1500, icon: Lock, locked: true },
-  { name: '25 kr Gift Card', cost: 2500, icon: Lock, locked: true },
-  { name: 'Plant a Real Tree', cost: 5000, icon: Lock, locked: true },
+  { id: 'reward_5kr', name: '5 kr Off Next Order', cost: 500, icon: Gift, locked: false },
+  { id: 'reward_shipping', name: '85 kr Shipping Discount', cost: 750, icon: Gift, locked: false },
+  { id: 'reward_10kr', name: '10 kr Off Next Order', cost: 1000, icon: Gift, locked: false },
+  { id: 'reward_25kr', name: '25 kr Gift Discount', cost: 2500, icon: Gift, locked: false },
+  { id: 'exclusive_access', name: 'Exclusive Drop Access', cost: 3500, icon: Lock, locked: true },
+  { id: 'plant_tree', name: 'Plant a Real Tree', cost: 5000, icon: Lock, locked: true },
 ];
 
 export default function RedeemTokensPage() {
-  const router = useRouter();
   const [loading, setLoading] = useState(true);
   const [ecoPoints, setEcoPoints] = useState(0);
   const [co2Saved, setCo2Saved] = useState(0);
@@ -40,10 +40,13 @@ export default function RedeemTokensPage() {
   const [leaderboard, setLeaderboard] = useState<any[]>([]);
   const [userId, setUserId] = useState("");
   const [memberSince, setMemberSince] = useState("—");
-  const [userName, setUserName] = useState("");
   const [firstOrderDate, setFirstOrderDate] = useState<string | null>(null);
   const [referralUrl, setReferralUrl] = useState("");
   const [showReferral, setShowReferral] = useState(false);
+  const [vouchers, setVouchers] = useState<any[]>([]);
+  const [redeemingId, setRedeemingId] = useState<string | null>(null);
+  const [pilotEnrolled, setPilotEnrolled] = useState(true);
+  const [claimingPilot, setClaimingPilot] = useState(false);
 
   useEffect(() => {
     if (typeof window !== 'undefined') {
@@ -58,8 +61,53 @@ export default function RedeemTokensPage() {
     }
   };
 
+  const handleClaimPilot = async () => {
+    setClaimingPilot(true);
+    try {
+      const res = await fetch('/api/pilot/join', { method: 'POST', credentials: 'include' });
+      const data = await res.json();
+      if (res.ok && data.success) {
+        setPilotEnrolled(true);
+        if (typeof data.ecoPoints === 'number') setEcoPoints(data.ecoPoints);
+        toast.success(data.message || '+200 Welcome EcoTokens added!');
+      } else {
+        toast.error(data.error || 'Sign in first to claim your starter tokens');
+      }
+    } catch {
+      toast.error('Could not claim starter tokens right now');
+    } finally {
+      setClaimingPilot(false);
+    }
+  };
+
+  const handleRedeem = async (r: Reward) => {
+    if (r.locked || ecoPoints < r.cost || redeemingId) return;
+    if (!confirm(`Redeem ${r.cost.toLocaleString()} EcoTokens for "${r.name}"?`)) return;
+    setRedeemingId(r.id);
+    try {
+      const res = await fetch('/api/redeem-tokens', {
+        method: 'POST',
+        credentials: 'include',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ rewardId: r.id }),
+      });
+      const data = await res.json();
+      if (res.ok && data.success) {
+        setEcoPoints(data.ecoPoints);
+        if (Array.isArray(data.vouchers)) setVouchers(data.vouchers);
+        toast.success(`Promo code ${data.code} unlocked! Apply it at Checkout.`);
+      } else {
+        toast.error(data.error || 'Could not redeem reward');
+      }
+    } catch {
+      toast.error('Network error while redeeming tokens');
+    } finally {
+      setRedeemingId(null);
+    }
+  };
+
   const handleShare = async (platform: string) => {
-    const text = "I'm earning Eco Tokens on CircuCity — the sustainable marketplace! Join me 🌍";
+    const text = "I'm swapping & earning Eco Tokens on CircuCity — the circular student & community marketplace!";
     const url = "https://circucity.com";
     if (platform === 'twitter') window.open(`https://twitter.com/intent/tweet?text=${encodeURIComponent(text)}&url=${encodeURIComponent(url)}`, '_blank', 'width=600,height=400');
     else if (platform === 'facebook') window.open(`https://www.facebook.com/sharer/sharer.php?u=${encodeURIComponent(url)}&quote=${encodeURIComponent(text)}`, '_blank', 'width=600,height=400');
@@ -76,7 +124,7 @@ export default function RedeemTokensPage() {
         setEcoPoints(data.ecoPoints);
         toast.success(`+${data.bonus} tokens for sharing!`);
       }
-    } catch { /* silently ignore share reward failures */ }
+    } catch {}
   };
 
   useEffect(() => {
@@ -85,56 +133,38 @@ export default function RedeemTokensPage() {
       fetch("/api/dashboard/overview", { credentials: "include" }).then(r => r.json()).catch(() => ({})),
       fetch("/api/leaderboard?type=users&metric=ecoPoints", { credentials: "include" }).then(r => r.json()).catch(() => []),
       fetch("/api/earn-tokens", { method: "POST", credentials: "include", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ action: "login" }) }).then(r => r.json()).catch(() => ({})),
-    ]).then(([me, overview, lb]) => {
+      fetch("/api/redeem-tokens", { credentials: "include" }).then(r => r.json()).catch(() => ({ vouchers: [] })),
+      fetch("/api/pilot/join", { credentials: "include" }).then(r => r.json()).catch(() => ({ enrolled: true })),
+    ]).then(([me, overview, lb, loginRes, voucherRes, pilotRes]) => {
       const orders = overview.stats?.totalOrders || overview.totalOrders || 0;
-      const spent = overview.stats?.totalSpent || overview.totalSpent || 0;
-      const pts = me.ecoPoints || me.user?.ecoPoints || 0;
+      const pts = loginRes?.ecoPoints ?? me.ecoPoints ?? me.user?.ecoPoints ?? 0;
       const co2 = me.totalCo2Saved || me.user?.totalCo2Saved || 0;
       const joined = me.createdAt || me.user?.createdAt || null;
 
-      setEcoPoints(Number(pts) > 0 ? Number(pts) : Math.round(spent * 10));
-      setCo2Saved(Number(co2));
+      setEcoPoints(Number(pts) || 0);
+      setCo2Saved(Number(co2) || 0);
       setTotalOrders(orders || 0);
       setReviewCount(overview.reviewCount || 0);
       setUserId(me.id || me.user?.id || "");
-      setUserName(me.name || me.user?.name || "");
       setMemberSince(joined ? new Date(joined).toLocaleDateString('en-US', { month: 'long', year: 'numeric' }) : '—');
       setLeaderboard(Array.isArray(lb) ? lb.slice(0, 5) : []);
       setFirstOrderDate(overview.firstOrderDate || null);
+      setVouchers(Array.isArray(voucherRes?.vouchers) ? voucherRes.vouchers : []);
+      if (pilotRes?.authenticated) setPilotEnrolled(Boolean(pilotRes.enrolled));
       setLoading(false);
     }).catch(() => setLoading(false));
   }, []);
 
-  const handleRedeem = async (reward: Reward) => {
-    if (reward.locked || ecoPoints < reward.cost) return;
-    if (!confirm(`Redeem ${reward.cost.toLocaleString()} tokens for "${reward.name}"?`)) return;
-    try {
-      const res = await fetch("/api/redeem-tokens", {
-        method: "POST", credentials: "include",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ reward: reward.name, cost: reward.cost }),
-      });
-      const data = await res.json();
-      if (res.ok && data.success) {
-        setEcoPoints(data.ecoPoints);
-        toast.success(`Redeemed "${reward.name}"!`);
-      } else {
-        toast.error(data.error || "Failed to redeem. Contact support.");
-      }
-    } catch { toast.error("Failed to redeem"); }
-  };
-
   const progress = Math.min(Math.round((ecoPoints / 2000) * 100), 100);
-  const earnedBadges = 2 + (totalOrders >= 1 ? 1 : 0) + (reviewCount >= 5 ? 1 : 0) + (ecoPoints >= 500 ? 1 : 0);
 
   const badges: BadgeItem[] = [
     { id: 'first_purchase', name: 'First Purchase', icon: ShoppingBag, unlocked: totalOrders >= 1 },
-    { id: 'tree_planter', name: 'Tree Planter', icon: Leaf, unlocked: co2Saved >= 10 },
+    { id: 'tree_planter', name: 'Tree Planter', icon: Leaf, unlocked: co2Saved >= 21 },
     { id: 'eco_warrior', name: 'Eco Warrior', icon: Award, unlocked: ecoPoints >= 500 },
     { id: 'review_master', name: 'Review Master', icon: Star, unlocked: reviewCount >= 5 },
-    { id: 'streak_hero', name: 'Streak Hero', icon: Zap, unlocked: false },
-    { id: 'referral_king', name: 'Referral King', icon: Medal, unlocked: false },
-    { id: 'green_champion', name: 'Green Champion', icon: Leaf, unlocked: totalOrders >= 50 },
+    { id: 'streak_hero', name: 'MDU Circular Pioneer', icon: GraduationCap, unlocked: pilotEnrolled && !!userId },
+    { id: 'referral_king', name: 'Community Builder', icon: Medal, unlocked: ecoPoints >= 1000 },
+    { id: 'green_champion', name: 'Green Champion', icon: Leaf, unlocked: totalOrders >= 20 },
     { id: 'planet_saver', name: 'Planet Saver', icon: Recycle, unlocked: co2Saved >= 100 },
   ];
 
@@ -153,14 +183,34 @@ export default function RedeemTokensPage() {
           <span className="text-gray-900 font-medium">Eco Tokens</span>
         </div>
 
+        {!pilotEnrolled && userId && (
+          <div className="bg-[#2D5F3F] text-white rounded-2xl p-6 flex flex-col sm:flex-row sm:items-center justify-between gap-4 shadow-md">
+            <div className="flex items-start gap-3">
+              <GraduationCap className="w-8 h-8 text-[#F4D35E] shrink-0 mt-0.5" />
+              <div>
+                <p className="font-bold text-lg">Participating in the MDU Student Circular Pilot?</p>
+                <p className="text-sm text-green-100">Claim your one-time +200 Welcome EcoTokens to start swapping textbooks, furniture, and household gear immediately.</p>
+              </div>
+            </div>
+            <button
+              onClick={handleClaimPilot}
+              disabled={claimingPilot}
+              className="px-5 py-2.5 bg-[#F4D35E] text-[#2D5F3F] rounded-xl font-bold text-sm hover:bg-white transition-colors shrink-0 disabled:opacity-60"
+            >
+              {claimingPilot ? 'Claiming...' : 'Claim +200 Tokens'}
+            </button>
+          </div>
+        )}
+
         <div className="bg-gradient-to-r from-yellow-50 via-yellow-100 to-yellow-50 rounded-2xl border-2 border-yellow-300 p-8">
           <div className="flex flex-col md:flex-row md:items-center md:justify-between gap-6">
             <div>
               <div className="flex items-center gap-2 mb-2"><Zap className="w-6 h-6 text-yellow-600" /><span className="text-sm font-medium text-yellow-700">Your Balance</span></div>
               <p className="text-5xl font-bold text-gray-900">{ecoPoints.toLocaleString()}</p>
               <p className="text-gray-600 mt-1">Eco Tokens</p>
-              <div className="flex gap-3 mt-4">
-                <Link href="/products" className="px-6 py-2.5 bg-[#2D5F3F] text-white rounded-xl font-bold text-sm hover:bg-[#1a3a28] transition-colors">Earn More</Link>
+              <div className="flex flex-wrap gap-3 mt-4">
+                <Link href="/dashboard/seller/swap" className="px-6 py-2.5 bg-[#2D5F3F] text-white rounded-xl font-bold text-sm hover:bg-[#1a3a28] transition-colors">Swap Items with Tokens</Link>
+                <Link href="/products" className="px-6 py-2.5 bg-white text-[#2D5F3F] border border-[#2D5F3F]/30 rounded-xl font-bold text-sm hover:bg-green-50 transition-colors">Browse Products</Link>
               </div>
             </div>
             <div className="md:text-right">
@@ -172,6 +222,32 @@ export default function RedeemTokensPage() {
           </div>
         </div>
 
+        {vouchers.length > 0 && (
+          <div className="bg-white rounded-2xl border border-green-200 shadow-sm p-6">
+            <h2 className="text-lg font-bold text-gray-900 mb-3 flex items-center gap-2">
+              <CheckCircle2 className="w-5 h-5 text-green-600" /> Your Redeemed Checkout Promo Codes
+            </h2>
+            <p className="text-xs text-gray-500 mb-4">Copy any unused single-use code below and enter it under &quot;Add promotion code&quot; at Stripe Checkout.</p>
+            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
+              {vouchers.map((v, idx) => (
+                <div key={idx} className="p-3.5 rounded-xl bg-green-50 border border-green-200 flex items-center justify-between gap-2">
+                  <div>
+                    <p className="text-xs font-semibold text-green-900">{v.rewardName}</p>
+                    <code className="text-sm font-bold text-[#2D5F3F]">{v.code}</code>
+                  </div>
+                  <button
+                    onClick={() => { navigator.clipboard.writeText(v.code).then(() => toast.success(`Copied ${v.code}`)); }}
+                    className="p-2 rounded-lg bg-white border border-green-200 text-[#2D5F3F] hover:bg-green-100"
+                    title="Copy promo code"
+                  >
+                    <Copy className="w-4 h-4" />
+                  </button>
+                </div>
+              ))}
+            </div>
+          </div>
+        )}
+
         <div className="grid grid-cols-1 lg:grid-cols-3 gap-8">
           <div className="lg:col-span-2 space-y-8">
             <div className="bg-white rounded-2xl border border-gray-100 shadow-sm p-6">
@@ -181,7 +257,15 @@ export default function RedeemTokensPage() {
                   <div key={i} className="flex items-center gap-4 p-3 rounded-xl bg-gray-50">
                     <div className="w-10 h-10 rounded-xl bg-white border border-gray-200 flex items-center justify-center"><m.icon className="w-5 h-5 text-[#2D5F3F]" /></div>
                     <div className="flex-1"><p className="font-semibold text-gray-900 text-sm">{m.title}</p><p className="text-xs text-gray-500">{m.desc}</p></div>
-                    {m.action === 'referral' ? (
+                    {m.action === 'pilot' ? (
+                      pilotEnrolled ? (
+                        <span className="text-xs font-semibold text-green-700 bg-green-100 px-2.5 py-1 rounded-full">Enrolled</span>
+                      ) : (
+                        <button onClick={handleClaimPilot} disabled={claimingPilot} className="text-xs bg-[#2D5F3F] text-white px-3 py-1.5 rounded-lg font-bold hover:bg-[#1a3a28]">
+                          Claim +200
+                        </button>
+                      )
+                    ) : m.action === 'referral' ? (
                       <button onClick={handleReferral} className="text-xs text-[#2D5F3F] font-medium hover:underline whitespace-nowrap">
                         {showReferral ? 'Hide Link' : 'Get Link'}
                       </button>
@@ -203,27 +287,30 @@ export default function RedeemTokensPage() {
                       <code className="flex-1 text-xs bg-white px-3 py-2 rounded-lg border border-green-200 truncate">{referralUrl}</code>
                       <button onClick={handleReferral} className="px-3 py-2 bg-[#2D5F3F] text-white text-xs font-bold rounded-lg hover:bg-[#1a3a28]">Copy</button>
                     </div>
-                    <p className="text-[10px] text-green-600 mt-2">You'll earn 500 tokens when they sign up and make their first purchase!</p>
+                    <p className="text-[10px] text-green-600 mt-2">You&apos;ll earn 500 tokens when they sign up and make their first purchase!</p>
                   </div>
                 )}
               </div>
             </div>
 
             <div className="bg-white rounded-2xl border border-gray-100 shadow-sm p-6">
-              <h2 className="text-lg font-bold text-gray-900 mb-4 flex items-center gap-2"><Gift className="w-5 h-5 text-yellow-600" /> Redeem Rewards</h2>
+              <h2 className="text-lg font-bold text-gray-900 mb-4 flex items-center gap-2"><Gift className="w-5 h-5 text-yellow-600" /> Redeem Checkout Rewards</h2>
               <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
-                {REWARDS.map((r, i) => (
-                  <div key={i} className={`rounded-xl border p-4 text-center ${r.locked ? 'bg-gray-50 border-gray-100 opacity-50' : 'bg-white border-gray-200 hover:border-yellow-300 hover:shadow-md transition-all'}`}>
+                {REWARDS.map((r) => (
+                  <div key={r.id} className={`rounded-xl border p-4 text-center ${r.locked ? 'bg-gray-50 border-gray-100 opacity-50' : 'bg-white border-gray-200 hover:border-yellow-300 hover:shadow-md transition-all'}`}>
                     <r.icon className={`w-8 h-8 mx-auto mb-2 ${r.locked ? 'text-gray-300' : 'text-yellow-600'}`} />
                     <p className="text-sm font-bold text-gray-900 mb-1">{r.name}</p>
                     <p className="text-xs font-medium text-[#2D5F3F] mb-2">{r.cost.toLocaleString()} tokens</p>
-                    <button onClick={() => handleRedeem(r)}
-                      className={`w-full py-2 rounded-lg text-xs font-bold transition-colors ${
+                    <button
+                      onClick={() => handleRedeem(r)}
+                      disabled={r.locked || ecoPoints < r.cost || redeemingId === r.id}
+                      className={`mt-2 w-full py-2 rounded-lg text-xs font-bold transition-colors ${
                         r.locked ? 'bg-gray-200 text-gray-400 cursor-not-allowed' :
                         ecoPoints >= r.cost ? 'bg-[#2D5F3F] text-white hover:bg-[#1a3a28]' :
-                        'bg-gray-100 text-gray-500'
-                      }`} disabled={r.locked || ecoPoints < r.cost}>
-                      {r.locked ? 'Locked' : ecoPoints >= r.cost ? 'Redeem' : `${r.cost - ecoPoints} more`}
+                        'bg-gray-100 text-gray-500 cursor-not-allowed'
+                      }`}
+                    >
+                      {r.locked ? 'Coming soon' : redeemingId === r.id ? 'Generating code...' : ecoPoints >= r.cost ? 'Redeem Code' : `${(r.cost - ecoPoints).toLocaleString()} more`}
                     </button>
                   </div>
                 ))}
@@ -234,11 +321,11 @@ export default function RedeemTokensPage() {
               <h2 className="text-lg font-bold text-gray-900 mb-4 flex items-center gap-2"><Clock className="w-5 h-5 text-[#2D5F3F]" /> Your Eco Journey</h2>
               <div className="space-y-4">
                 {[
-                  { date: memberSince, title: 'Joined as Eco Warrior', desc: 'Started your sustainable journey with CircuCity', unlocked: true },
-                  { date: firstOrderDate ? new Date(firstOrderDate).toLocaleDateString('en-US', { month: 'short', year: 'numeric' }) : '—', title: 'First Purchase', desc: '10 tokens per 1 kr + First Purchase badge', unlocked: totalOrders >= 1 },
+                  { date: memberSince, title: 'Joined as Eco Member', desc: 'Started your sustainable journey with CircuCity', unlocked: true },
+                  { date: firstOrderDate ? new Date(firstOrderDate).toLocaleDateString('en-US', { month: 'short', year: 'numeric' }) : '—', title: 'First Purchase', desc: '1 token per 10 kr spent + First Purchase badge', unlocked: totalOrders >= 1 },
                   { date: reviewCount >= 5 ? 'Achieved!' : '—', title: '5 Reviews Written', desc: '50 tokens each · Review Master badge', unlocked: reviewCount >= 5 },
-                  { date: ecoPoints >= 500 ? 'Achieved!' : `${2000 - ecoPoints} tokens to go`, title: 'Eco Milestone: 500 Tokens', desc: 'Eco Warrior badge unlocked', unlocked: ecoPoints >= 500 },
-                  { date: ecoPoints >= 2000 ? 'Achieved!' : `${2000 - ecoPoints} tokens to go`, title: 'Eco Champion: 2,000 Tokens', desc: 'Unlock exclusive rewards', unlocked: ecoPoints >= 2000 },
+                  { date: ecoPoints >= 500 ? 'Achieved!' : `${Math.max(0, 500 - ecoPoints)} tokens to go`, title: 'Eco Milestone: 500 Tokens', desc: 'Eco Warrior badge unlocked', unlocked: ecoPoints >= 500 },
+                  { date: ecoPoints >= 2000 ? 'Achieved!' : `${Math.max(0, 2000 - ecoPoints)} tokens to go`, title: 'Eco Champion: 2,000 Tokens', desc: 'Unlock higher-tier rewards', unlocked: ecoPoints >= 2000 },
                 ].map((event, i) => (
                   <div key={i} className="flex gap-4">
                     <div className="flex flex-col items-center">
@@ -276,21 +363,17 @@ export default function RedeemTokensPage() {
               <h3 className="font-bold text-gray-900 mb-4 flex items-center gap-2"><Leaf className="w-4 h-4 text-green-600" /> Impact Stats</h3>
               <div className="grid grid-cols-2 gap-3">
                 <div className="text-center p-3 bg-green-50 rounded-xl"><p className="text-lg font-bold text-green-700">{co2Saved.toFixed(1)} kg</p><p className="text-[10px] text-green-600">CO₂ Saved</p></div>
-                <div className="text-center p-3 bg-green-50 rounded-xl"><p className="text-lg font-bold text-green-700">{Math.round(co2Saved / 0.5)}</p><p className="text-[10px] text-green-600">Trees Equivalent</p></div>
+                <div className="text-center p-3 bg-green-50 rounded-xl"><p className="text-lg font-bold text-green-700">{Math.round(co2Saved / 21)}</p><p className="text-[10px] text-green-600">Trees Equivalent</p></div>
                 <div className="text-center p-3 bg-blue-50 rounded-xl"><p className="text-lg font-bold text-blue-700">{totalOrders}</p><p className="text-[10px] text-blue-600">Total Orders</p></div>
                 <div className="text-center p-3 bg-blue-50 rounded-xl"><p className="text-lg font-bold text-blue-700">{reviewCount}</p><p className="text-[10px] text-blue-600">Reviews</p></div>
               </div>
-            </div>
-
-            <div className="bg-gradient-to-br from-green-50 to-emerald-50 rounded-2xl border border-green-200 p-6">
-              <p className="text-sm text-green-800 leading-relaxed italic">"Every token you earn helps plant trees and support sustainable farmers around the world."</p>
             </div>
 
             <div className="bg-white rounded-2xl border border-gray-100 shadow-sm p-6">
               <h3 className="font-bold text-gray-900 mb-3 flex items-center gap-2"><Award className="w-4 h-4 text-yellow-600" /> Leaderboard</h3>
               <div className="space-y-2">
                 {leaderboard.map((e: any, i: number) => (
-                  <div key={i} className={`flex items-center gap-2 p-2 rounded-lg ${e.id === userId ? 'bg-[#2D5F3F]/5 border border-[#2D5F3F]/20' : ''}`}>
+                  <div key={i} className={`flex items-center gap-2 p-2 rounded-lg ${e.isCurrentUser ? 'bg-[#2D5F3F]/5 border border-[#2D5F3F]/20' : ''}`}>
                     <span className="text-xs font-bold w-5 text-center">{i < 3 ? ['🥇','🥈','🥉'][i] : `#${i+1}`}</span>
                     <span className="text-sm flex-1">{e.name || 'Anonymous'}</span>
                     <span className="text-sm font-bold text-[#2D5F3F]">{Number(e.ecoPoints || 0).toLocaleString()}</span>

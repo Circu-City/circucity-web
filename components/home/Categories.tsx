@@ -1,12 +1,16 @@
-import { Shirt, Sparkles, Home, Zap, Recycle } from 'lucide-react';
+import { Shirt, Sparkles, Home, Zap, Recycle, Cpu, BookOpen, Sofa, UtensilsCrossed } from 'lucide-react';
 import Link from 'next/link';
 
 const categories = [
+    { name: 'Books & Textbooks', icon: BookOpen, route: '/products?category=Books%20%26%20Textbooks', color: 'bg-[#E7F0E9]', textColor: 'text-[#2D5F3F]', ringColor: 'ring-[#E7F0E9]' },
+    { name: 'Furniture', icon: Sofa, route: '/products?category=Furniture', color: 'bg-[#FEF3C7]', textColor: 'text-[#B45309]', ringColor: 'ring-[#FEF3C7]' },
+    { name: 'Household & Kitchen', icon: UtensilsCrossed, route: '/products?category=Household%20%26%20Kitchen', color: 'bg-[#E0F2FE]', textColor: 'text-[#0369A1]', ringColor: 'ring-[#E0F2FE]' },
+    { name: 'Electronics', icon: Cpu, route: '/products?category=Electronics', color: 'bg-[#EDE9FE]', textColor: 'text-[#6D28D9]', ringColor: 'ring-[#EDE9FE]' },
     { name: 'Sustainable Fashion', icon: Shirt, route: '/products?category=Sustainable%20Fashion', color: 'bg-[#FDF8E4]', textColor: 'text-[#D4A373]', ringColor: 'ring-[#FDF8E4]' },
-    { name: 'Skincare', icon: Sparkles, route: '/products?category=Skincare', color: 'bg-[#FCEAE8]', textColor: 'text-[#E07A5F]', ringColor: 'ring-[#FCEAE8]' },
     { name: 'Eco Home', icon: Home, route: '/products?category=Eco%20Home', color: 'bg-[#E8F4F8]', textColor: 'text-[#3D5A80]', ringColor: 'ring-[#E8F4F8]' },
     { name: 'Green Gadgets', icon: Zap, route: '/products?category=Green%20Gadgets', color: 'bg-[#F4E8F8]', textColor: 'text-[#815C94]', ringColor: 'ring-[#F4E8F8]' },
     { name: 'Recycled Items', icon: Recycle, route: '/products?category=Recycled%20Items', color: 'bg-[#E8F8F5]', textColor: 'text-[#1ABC9C]', ringColor: 'ring-[#E8F8F5]' },
+    { name: 'Skincare', icon: Sparkles, route: '/products?category=Skincare', color: 'bg-[#FCEAE8]', textColor: 'text-[#E07A5F]', ringColor: 'ring-[#FCEAE8]' },
 ];
 
 export function Categories() {

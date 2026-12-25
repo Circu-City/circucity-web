@@ -1,6 +1,24 @@
 import { NextRequest, NextResponse } from "next/server";
 import { auth } from "@clerk/nextjs/server";
+import { Prisma } from "@prisma/client";
 import prisma from "@/lib/prisma";
+import { checkRole } from "@/utils/roles";
+
+const MAX_OFFER = 100_000;
+
+class SwapError extends Error {
+  constructor(message: string, public status = 400) {
+    super(message);
+  }
+}
+
+function errorResponse(e: unknown) {
+  if (e instanceof SwapError) return NextResponse.json({ error: e.message }, { status: e.status });
+  console.error("Swap request failed:", e);
+  return NextResponse.json({ error: "Something went wrong. Please try again." }, { status: 500 });
+}
+
+const CONTACT_VISIBLE_STATUSES = new Set(["accepted", "shipped", "completed", "disputed"]);
 
 export async function GET(req: NextRequest) {
   const { userId } = await auth();
@@ -9,27 +27,47 @@ export async function GET(req: NextRequest) {
   const data = await prisma.swapProposal.findMany({
     where: { OR: [{ fromUserId: userId }, { toUserId: userId }] },
     include: {
-      product: { select: { id: true, name: true, images: true } },
-      fromUser: { select: { name: true } },
-      toUser: { select: { name: true } },
+      product: { select: { id: true, name: true, images: true, price: true } },
+      fromUser: { select: { name: true, email: true } },
+      toUser: { select: { name: true, email: true } },
     },
     orderBy: { createdAt: "desc" },
     take: 50,
   });
 
   return NextResponse.json({
-    proposals: data.map(p => ({
-      id: p.id,
-      product: { id: p.product.id, name: p.product.name, image: Array.isArray((p.product as any).images) ? ((p.product as any).images as string[])[0] : null },
-      fromUser: p.fromUser?.name || "Unknown",
-      toUser: p.toUser?.name || "Unknown",
-      amount: p.amount,
-      message: p.message,
-      trackingInfo: (p as any).trackingInfo || null,
-      status: p.status,
-      createdAt: p.createdAt,
-      incoming: p.toUserId === userId,
-    })),
+    proposals: data.map(p => {
+      const incoming = p.toUserId === userId;
+      const showContact = CONTACT_VISIBLE_STATUSES.has(p.status);
+      const partnerEmail = showContact
+        ? (incoming ? p.fromUser?.email : p.toUser?.email) || null
+        : null;
+      const partnerName = incoming ? (p.fromUser?.name || "Member") : (p.toUser?.name || "Member");
+
+      return {
+        id: p.id,
+        product: {
+          id: p.product.id,
+          name: p.product.name,
+          price: Number(p.product.price || 0),
+          image: Array.isArray((p.product as any).images) ? ((p.product as any).images as string[])[0] : null,
+        },
+        fromUser: p.fromUser?.name || "Unknown",
+        toUser: p.toUser?.name || "Unknown",
+        partnerName,
+        partnerEmail,
+        amount: p.amount,
+        message: p.message,
+        swapProductName: p.swapProductName,
+        trackingInfo: p.trackingInfo,
+        sellerATracking: p.trackingInfo,
+        disputeReason: p.disputeReason,
+        status: p.status,
+        createdAt: p.createdAt,
+        completedAt: p.completedAt,
+        incoming,
+      };
+    }),
   });
 }
 
@@ -38,33 +76,38 @@ export async function POST(req: Request) {
     const { userId } = await auth();
     if (!userId) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
 
-    const { productId, amount, message, toUserId } = await req.json();
-    if (!productId || !amount) {
-      return NextResponse.json({ error: "Missing fields" }, { status: 400 });
+    const body = await req.json().catch(() => ({}));
+    const { productId } = body;
+    const amount = Number(body.amount);
+    if (typeof productId !== "string" || !productId) throw new SwapError("Missing product");
+    if (!Number.isInteger(amount) || amount < 1 || amount > MAX_OFFER) throw new SwapError("Enter a whole number of tokens above zero");
+
+    const message = typeof body.message === "string" ? body.message.slice(0, 1000) : null;
+    const swapProductName = typeof body.swapProductName === "string" ? body.swapProductName.slice(0, 255) : null;
+
+    const product = await prisma.product.findUnique({ where: { id: productId }, include: { shop: { select: { ownerId: true, status: true } } } });
+    if (!product) throw new SwapError("Product not found", 404);
+    if (product.status !== "ACTIVE" || product.inventory < 1 || product.shop.status !== "ACTIVE") {
+      throw new SwapError("This item is no longer available");
     }
 
-    const product = await prisma.product.findUnique({ where: { id: productId }, include: { shop: { select: { ownerId: true } } } });
-    if (!product) return NextResponse.json({ error: "Product not found" }, { status: 404 });
+    const recipientId = product.shop.ownerId;
+    if (recipientId === userId) throw new SwapError("You cannot make an offer on your own item");
 
-    const user = await prisma.user.findUnique({ where: { id: userId }, select: { ecoPoints: true } });
-    if (!user || Number(user.ecoPoints) < amount) {
-      return NextResponse.json({ error: "Insufficient eco tokens" }, { status: 400 });
-    }
+    await prisma.$transaction(async tx => {
+      const debit = await tx.user.updateMany({
+        where: { id: userId, ecoPoints: { gte: amount } },
+        data: { ecoPoints: { decrement: amount }, escrowBalance: { increment: amount } },
+      });
+      if (debit.count !== 1) throw new SwapError("You do not have enough eco tokens");
 
-    const recipientId = toUserId || product.shop?.ownerId;
-    if (!recipientId) {
-      return NextResponse.json({ error: "Could not determine product owner" }, { status: 400 });
-    }
-    if (recipientId === userId) {
-      return NextResponse.json({ error: "Cannot send offer to yourself" }, { status: 400 });
-    }
+      const open = await tx.swapProposal.count({ where: { productId, fromUserId: userId, status: "pending" } });
+      if (open > 0) throw new SwapError("You already have a pending offer for this item");
 
-    await prisma.$transaction([
-      prisma.user.update({ where: { id: userId }, data: { ecoPoints: { decrement: amount } } }),
-      prisma.swapProposal.create({
-        data: { productId, fromUserId: userId, toUserId: recipientId, amount, message },
-      }),
-      prisma.notification.create({
+      await tx.swapProposal.create({
+        data: { productId, fromUserId: userId, toUserId: recipientId, amount, message, swapProductName },
+      });
+      await tx.notification.create({
         data: {
           userId: recipientId,
           title: "New Swap Offer",
@@ -72,13 +115,33 @@ export async function POST(req: Request) {
           type: "SWAP",
           link: "/dashboard/seller/swap",
         },
-      }),
-    ]);
+      });
+    });
 
     return NextResponse.json({ success: true });
-  } catch (e: any) {
-    return NextResponse.json({ error: e.message }, { status: 500 });
+  } catch (e) {
+    return errorResponse(e);
   }
+}
+
+type Tx = Prisma.TransactionClient;
+
+async function move(tx: Tx, id: string, from: string[], data: Prisma.SwapProposalUpdateManyMutationInput) {
+  const result = await tx.swapProposal.updateMany({ where: { id, status: { in: from } }, data });
+  if (result.count !== 1) throw new SwapError("This swap has already moved on. Refresh the page.", 409);
+}
+
+async function releaseEscrowToUser(tx: Tx, fromUserId: string, creditUserId: string, amount: number) {
+  const sender = await tx.user.findUnique({ where: { id: fromUserId }, select: { escrowBalance: true } });
+  const decEscrow = Math.min(Number(sender?.escrowBalance || 0), amount);
+  if (decEscrow > 0) {
+    await tx.user.update({ where: { id: fromUserId }, data: { escrowBalance: { decrement: decEscrow } } });
+  }
+  await tx.user.update({ where: { id: creditUserId }, data: { ecoPoints: { increment: amount } } });
+}
+
+async function notify(tx: Tx, userId: string, title: string, message: string, link: string) {
+  await tx.notification.create({ data: { userId, title, message, type: "SWAP", link } });
 }
 
 export async function PUT(req: Request) {
@@ -86,148 +149,169 @@ export async function PUT(req: Request) {
     const { userId } = await auth();
     if (!userId) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
 
-    const { id, status, trackingInfo } = await req.json();
-    if (!id || !status) return NextResponse.json({ error: "Missing fields" }, { status: 400 });
-
-    const validStatuses = ["pending", "accepted", "declined", "shipped", "received", "completed"];
-    if (!validStatuses.includes(status)) {
-      return NextResponse.json({ error: "Invalid status" }, { status: 400 });
-    }
+    const body = await req.json().catch(() => ({}));
+    const { id, status } = body;
+    const tracking = String(body.trackingInfo || body.tracking || "").slice(0, 500);
+    const disputeReasonInput = String(body.evidence?.reason || body.disputeReason || "").trim().slice(0, 480);
+    if (typeof id !== "string" || !id || typeof status !== "string") throw new SwapError("Missing fields");
 
     const proposal = await prisma.swapProposal.findUnique({
       where: { id },
-      include: { product: { select: { name: true } } },
+      include: { product: { select: { name: true, co2Saved: true } } },
     });
-    if (!proposal) return NextResponse.json({ error: "Proposal not found" }, { status: 404 });
+    if (!proposal) throw new SwapError("Swap not found", 404);
 
-    // Authorization: only the recipient (seller) can accept/decline/ship
-    // Only the sender (buyer) can mark as received
+    const isAdmin = await checkRole("admin");
     const isSeller = proposal.toUserId === userId;
     const isBuyer = proposal.fromUserId === userId;
+    if (!isSeller && !isBuyer && !isAdmin) throw new SwapError("Swap not found", 404);
 
-    if (status === "accepted" || status === "declined") {
-      if (!isSeller) return NextResponse.json({ error: "Only the seller can accept or decline" }, { status: 403 });
-    }
-    if (status === "shipped") {
-      if (!isSeller) return NextResponse.json({ error: "Only the seller can mark as shipped" }, { status: 403 });
-    }
-    if (status === "received") {
-      if (!isBuyer) return NextResponse.json({ error: "Only the buyer can mark as received" }, { status: 403 });
-    }
+    const { productId, amount, fromUserId, toUserId } = proposal;
+    const itemName = proposal.product.name;
+    const itemCo2 = Number(proposal.product.co2Saved) > 0 ? Number(proposal.product.co2Saved) : 4.5;
+    const orderId = `swap_order_${proposal.id}`;
 
-    const updateData: any = { status };
-    if (trackingInfo) updateData.trackingInfo = trackingInfo;
+    await prisma.$transaction(async tx => {
+      if (status === "accepted") {
+        if (!isSeller) throw new SwapError("Only the owner can accept", 403);
+        await move(tx, id, ["pending"], { status: "accepted" });
 
-    await prisma.swapProposal.update({ where: { id }, data: updateData });
+        const held = await tx.checkoutReservation.aggregate({
+          where: { productId, status: "ACTIVE", expiresAt: { gt: new Date() } },
+          _sum: { quantity: true },
+        });
+        const taken = await tx.product.updateMany({
+          where: { id: productId, status: "ACTIVE", inventory: { gt: held._sum.quantity || 0 } },
+          data: { inventory: { decrement: 1 } },
+        });
+        if (taken.count !== 1) throw new SwapError("This item is no longer available", 409);
 
-    // Notifications for each status transition
-    if (status === "accepted") {
-      // Create an Order so the swap appears in the seller's orders page
-      const orderId = `swap_order_${proposal.id}`;
-      await prisma.$transaction(async (tx) => {
+        const left = await tx.product.findUnique({ where: { id: productId }, select: { inventory: true } });
+        if (left && left.inventory < 1) {
+          await tx.product.update({ where: { id: productId }, data: { status: "SOLD" } });
+          const others = await tx.swapProposal.findMany({ where: { productId, status: "pending", id: { not: id } } });
+          for (const other of others) {
+            await move(tx, other.id, ["pending"], { status: "declined" });
+            await releaseEscrowToUser(tx, other.fromUserId, other.fromUserId, other.amount);
+            await notify(tx, other.fromUserId, "Item no longer available", `"${itemName}" went to another member. Your ${other.amount} EcoTokens have been refunded.`, "/dashboard/seller/swap");
+          }
+        }
+
         await tx.order.create({
           data: {
             id: orderId,
-            userId: proposal.fromUserId,
+            userId: fromUserId,
             total: 0,
             status: "PAID",
-            stripeChargeId: "swap_" + proposal.id,
-            items: {
-              create: {
-                productId: proposal.productId,
-                quantity: 1,
-                price: 0,
-              },
-            },
+            stripeChargeId: "swap_" + id,
+            items: { create: { productId, quantity: 1, price: 0, co2Saved: itemCo2 } },
           },
         });
+        await notify(tx, fromUserId, "Swap Offer Accepted!", `Your offer for "${itemName}" was accepted! Open Swap Market -> Swaps to view contact email for campus handover, or pay shipping from your order.`, "/dashboard/seller/swap");
+        await notify(tx, toUserId, "Swap Accepted — Coordinate Handover", `You accepted the offer for "${itemName}". Contact your swap partner to meet on campus or post the item.`, "/dashboard/seller/swap");
+        return;
+      }
 
-        await tx.notification.create({
-          data: {
-            userId: proposal.fromUserId,
-            title: "Swap Offer Accepted!",
-            message: `Your offer of ${proposal.amount} EcoTokens for "${proposal.product.name}" was accepted! Pay for shipping in your orders.`,
-            type: "SWAP",
-            link: "/dashboard/orders/" + orderId,
-          },
+      if (status === "declined") {
+        if (!isSeller) throw new SwapError("Only the owner can decline", 403);
+        await move(tx, id, ["pending"], { status: "declined" });
+        await releaseEscrowToUser(tx, fromUserId, fromUserId, amount);
+        await notify(tx, fromUserId, "Swap Offer Declined", `Your offer for "${itemName}" was declined. Your ${amount} EcoTokens have been refunded.`, "/dashboard/seller/swap");
+        return;
+      }
+
+      if (status === "cancelled") {
+        if (proposal.status === "pending") {
+          if (!isBuyer) throw new SwapError("Only the sender can cancel a pending offer", 403);
+          await move(tx, id, ["pending"], { status: "cancelled" });
+        } else {
+          if (!isBuyer && !isSeller && !isAdmin) throw new SwapError("Forbidden", 403);
+          const order = await tx.order.findUnique({ where: { id: orderId }, select: { shippingName: true } });
+          if (order?.shippingName && !isAdmin) throw new SwapError("Shipping has been paid for this swap. Please file a dispute or contact support.", 409);
+          await move(tx, id, ["accepted"], { status: "cancelled" });
+          await tx.product.update({ where: { id: productId }, data: { inventory: { increment: 1 } } });
+          await tx.product.updateMany({ where: { id: productId, status: "SOLD" }, data: { status: "ACTIVE" } });
+          await tx.order.updateMany({ where: { id: orderId }, data: { status: "CANCELLED", cancelledAt: new Date(), cancellationReason: "Swap cancelled" } });
+        }
+        await releaseEscrowToUser(tx, fromUserId, fromUserId, amount);
+        await notify(tx, isBuyer ? toUserId : fromUserId, "Swap Cancelled", `The swap for "${itemName}" was cancelled and the tokens returned.`, "/dashboard/seller/swap");
+        return;
+      }
+
+      if (status === "shipped") {
+        if (!isSeller) throw new SwapError("Only the owner can mark the item as sent", 403);
+        await move(tx, id, ["accepted"], { status: "shipped", ...(tracking && { trackingInfo: tracking }) });
+        await notify(tx, fromUserId, "Item Sent / Ready", `"${itemName}" is on its way${tracking ? `. Tracking / Note: ${tracking}` : ""}. Confirm "Received" when you have it.`, "/dashboard/seller/swap");
+        return;
+      }
+
+      if (status === "disputed") {
+        if (!isBuyer && !isSeller) throw new SwapError("Forbidden", 403);
+        if (!disputeReasonInput) throw new SwapError("Please describe the issue");
+        await move(tx, id, ["accepted", "shipped"], {
+          status: "disputed",
+          disputeReason: disputeReasonInput,
+          disputeEvidence: JSON.stringify({ filedBy: userId, filedAt: new Date().toISOString(), reason: disputeReasonInput }),
         });
+        await notify(tx, isBuyer ? toUserId : fromUserId, "Swap Dispute Opened", `A dispute was opened on "${itemName}". Tokens remain safely held while support reviews.`, "/dashboard/seller/swap");
+        return;
+      }
 
-        await tx.notification.create({
-          data: {
-            userId: proposal.toUserId,
-            title: "Swap Accepted — Create Shipment",
-            message: `You accepted the offer for "${proposal.product.name}". Create a shipment from the order page.`,
-            type: "SUCCESS",
-            link: "/dashboard/seller/orders/" + orderId,
-          },
+      if (status === "admin_release") {
+        if (!isAdmin) throw new SwapError("Admin access required", 403);
+        const now = new Date();
+        await move(tx, id, ["disputed", "accepted", "shipped"], {
+          status: "completed",
+          completedAt: now,
+          swapCompletedAt: now,
+          disputeResolvedBy: userId,
         });
-      });
-    }
+        await releaseEscrowToUser(tx, fromUserId, toUserId, amount);
+        await tx.user.update({ where: { id: fromUserId }, data: { totalCo2Saved: { increment: itemCo2 } } }).catch(() => {});
+        await tx.order.updateMany({ where: { id: orderId }, data: { status: "DELIVERED" } });
+        await tx.auditLog.create({
+          data: { performedBy: userId, action: "SWAP_DISPUTE_RELEASED", entity: "SwapProposal", entityId: id, details: `Released ${amount} tokens to owner` },
+        });
+        await notify(tx, toUserId, "Dispute Resolved — Tokens Released", `Support completed the swap for "${itemName}" and released ${amount} EcoTokens to you.`, "/dashboard/seller/swap");
+        await notify(tx, fromUserId, "Dispute Resolved", `Support closed the dispute on "${itemName}" and completed the exchange.`, "/dashboard/seller/swap");
+        return;
+      }
 
-    if (status === "shipped") {
-      await prisma.notification.create({
-        data: {
-          userId: proposal.fromUserId,
-          title: "Item Shipped!",
-          message: `"${proposal.product.name}" has been shipped by the seller${trackingInfo ? `. Tracking: ${trackingInfo}` : ""}. Mark it as received when it arrives.`,
-          type: "SUCCESS",
-          link: "/swap",
-        },
-      });
-    }
+      if (status === "admin_refund") {
+        if (!isAdmin) throw new SwapError("Admin access required", 403);
+        await move(tx, id, ["disputed", "accepted", "shipped"], {
+          status: "cancelled",
+          disputeResolvedBy: userId,
+        });
+        await releaseEscrowToUser(tx, fromUserId, fromUserId, amount);
+        await tx.product.update({ where: { id: productId }, data: { inventory: { increment: 1 } } });
+        await tx.product.updateMany({ where: { id: productId, status: "SOLD" }, data: { status: "ACTIVE" } });
+        await tx.order.updateMany({ where: { id: orderId }, data: { status: "CANCELLED", cancelledAt: new Date(), cancellationReason: "Dispute refunded by admin" } });
+        await tx.auditLog.create({
+          data: { performedBy: userId, action: "SWAP_DISPUTE_REFUNDED", entity: "SwapProposal", entityId: id, details: `Refunded ${amount} tokens to buyer` },
+        });
+        await notify(tx, fromUserId, "Dispute Resolved — Tokens Refunded", `Support refunded your ${amount} EcoTokens for "${itemName}".`, "/dashboard/seller/swap");
+        await notify(tx, toUserId, "Dispute Resolved — Swap Cancelled", `Support cancelled the swap for "${itemName}" and returned the listing to active stock.`, "/dashboard/seller/swap");
+        return;
+      }
 
-    if (status === "received") {
-      // Transfer eco tokens to seller
-      await prisma.$transaction([
-        prisma.user.update({
-          where: { id: proposal.toUserId },
-          data: { ecoPoints: { increment: proposal.amount } },
-        }),
-        prisma.swapProposal.update({
-          where: { id },
-          data: { status: "completed", completedAt: new Date() },
-        }),
-      ]);
-      await prisma.notification.create({
-        data: {
-          userId: proposal.toUserId,
-          title: "Swap Completed!",
-          message: `"${proposal.product.name}" was marked as received. You earned ${proposal.amount} EcoTokens!`,
-          type: "SUCCESS",
-          link: "/dashboard/seller/swap",
-        },
-      });
-      await prisma.notification.create({
-        data: {
-          userId: proposal.fromUserId,
-          title: "Swap Completed!",
-          message: `Your swap for "${proposal.product.name}" is complete. Thanks for participating in the circular economy!`,
-          type: "SUCCESS",
-          link: "/swap",
-        },
-      });
-      return NextResponse.json({ success: true, completed: true });
-    }
+      if (status === "received" || status === "completed") {
+        if (!isBuyer) throw new SwapError("Only the receiver can confirm receipt", 403);
+        const now = new Date();
+        await move(tx, id, ["accepted", "shipped"], { status: "completed", completedAt: now, swapCompletedAt: now });
+        await releaseEscrowToUser(tx, fromUserId, toUserId, amount);
+        await tx.user.update({ where: { id: fromUserId }, data: { totalCo2Saved: { increment: itemCo2 } } }).catch(() => {});
+        await tx.order.updateMany({ where: { id: orderId }, data: { status: "DELIVERED" } });
+        await notify(tx, toUserId, "Swap Completed!", `"${itemName}" was received. You earned ${amount} EcoTokens.`, "/dashboard/seller/swap");
+        await notify(tx, fromUserId, "Swap Completed!", `Your swap for "${itemName}" is complete (+${itemCo2.toFixed(1)} kg CO₂ saved!).`, "/dashboard/seller/swap");
+        return;
+      }
 
-    if (status === "declined") {
-      // Refund eco tokens to buyer
-      await prisma.user.update({
-        where: { id: proposal.fromUserId },
-        data: { ecoPoints: { increment: proposal.amount } },
-      });
-      await prisma.notification.create({
-        data: {
-          userId: proposal.fromUserId,
-          title: "Swap Offer Declined",
-          message: `Your offer for "${proposal.product.name}" was declined. Your ${proposal.amount} EcoTokens have been refunded.`,
-          type: "SWAP",
-          link: "/swap",
-        },
-      });
-    }
+      throw new SwapError("Invalid status");
+    });
 
-    return NextResponse.json({ success: true });
-  } catch (e: any) {
-    return NextResponse.json({ error: e.message }, { status: 500 });
+    return NextResponse.json({ success: true, completed: status === "received" || status === "completed" || status === "admin_release" });
+  } catch (e) {
+    return errorResponse(e);
   }
 }

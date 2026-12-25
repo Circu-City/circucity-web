@@ -63,7 +63,7 @@ import { LanguageProvider } from "@/components/context/LanguageContext";
 import { CartProvider } from "@/components/providers/CartProvider";
 import { auth } from "@clerk/nextjs/server";
 import { getUserRoleFromDb } from "@/utils/roles";
-import { Analytics } from "@/components/analytics/Analytics";
+import { ConsentedAnalytics } from "@/components/analytics/ConsentedAnalytics";
 import Translator from "@/components/Translator";
 
 export default async function RootLayout({
@@ -95,8 +95,6 @@ export default async function RootLayout({
       afterSignOutUrl="/"
     >
       <html lang={isSwedish ? "sv" : "en"} suppressHydrationWarning>
-        <head>
-        </head>
         <body suppressHydrationWarning
           className={`${geistSans.variable} ${geistMono.variable} ${inter.variable} antialiased`}
         >
@@ -104,11 +102,11 @@ export default async function RootLayout({
             <CartProvider>
                 <ClientLayout isAdmin={isAdmin} isSeller={isSeller}>{children}</ClientLayout>
             </CartProvider>
+            <Translator />
           </LanguageProvider>
           <CookieConsent />
           <Toaster position="top-right" richColors />
-          <Analytics />
-          <Translator />
+          <ConsentedAnalytics />
           <script dangerouslySetInnerHTML={{
             __html: `window.addEventListener('pageshow',function(e){if(e.persisted)window.location.reload()})`
           }} />

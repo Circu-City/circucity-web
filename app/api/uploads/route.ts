@@ -5,7 +5,7 @@ import { existsSync } from 'fs';
 
 const MIME: Record<string, string> = {
   jpg: 'image/jpeg', jpeg: 'image/jpeg', png: 'image/png',
-  webp: 'image/webp', svg: 'image/svg+xml', gif: 'image/gif',
+  webp: 'image/webp', gif: 'image/gif',
 };
 
 const SEARCH_PATHS = [
@@ -24,7 +24,8 @@ export async function GET(req: NextRequest) {
   }
 
   const ext = file.split('.').pop()?.toLowerCase() || 'jpg';
-  const mime = MIME[ext] || 'image/jpeg';
+  const isSvg = ext === 'svg';
+  const mime = isSvg ? 'image/svg+xml' : (MIME[ext] || 'image/jpeg');
 
   for (const getPath of SEARCH_PATHS) {
     try {
@@ -32,9 +33,16 @@ export async function GET(req: NextRequest) {
       const filePath = join(dir, file);
       if (existsSync(filePath)) {
         const buffer = await readFile(filePath);
-        return new NextResponse(buffer, {
-          headers: { 'Content-Type': mime, 'Cache-Control': 'public, max-age=31536000' },
-        });
+        const headers: Record<string, string> = {
+          'Content-Type': mime,
+          'Cache-Control': 'public, max-age=31536000',
+          'X-Content-Type-Options': 'nosniff',
+          'Content-Security-Policy': "default-src 'none'; sandbox",
+        };
+        if (isSvg) {
+          headers['Content-Disposition'] = `attachment; filename="${file.replace(/[^a-zA-Z0-9._-]/g, '_')}"`;
+        }
+        return new NextResponse(buffer, { headers });
       }
     } catch {}
   }

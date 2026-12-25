@@ -1,15 +1,16 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { writeFile, mkdir } from 'fs/promises';
 import { join } from 'path';
-import { checkRole } from '@/utils/roles';
+import { auth } from '@clerk/nextjs/server';
 
 const UPLOADS_BASE = join('/', 'var', 'www', 'circucity_web', 'uploads');
 
 export async function POST(req: NextRequest) {
   try {
-    const isSeller = await checkRole('seller');
-    if (!isSeller) {
-      return NextResponse.json({ error: 'Unauthorized: Seller or Admin access required' }, { status: 403 });
+    // Any signed-in user can list an item, so any signed-in user can add its photo.
+    const { userId } = await auth();
+    if (!userId) {
+      return NextResponse.json({ error: 'Please sign in to upload photos' }, { status: 401 });
     }
 
     const formData = await req.formData().catch(e => {
@@ -26,6 +27,13 @@ export async function POST(req: NextRequest) {
     }
     if (buffer.length > 5 * 1024 * 1024) {
       return NextResponse.json({ error: 'File too large. Max 5MB.' }, { status: 400 });
+    }
+
+    const head = buffer.subarray(0, 12).toString('hex');
+    const isImage = head.startsWith('ffd8ff') || head.startsWith('89504e47') || head.startsWith('47494638')
+      || (head.startsWith('52494646') && head.slice(16) === '57454250');
+    if (!isImage) {
+      return NextResponse.json({ error: 'That file is not a JPG, PNG, WEBP or GIF image.' }, { status: 400 });
     }
 
     const filename = `product_${Date.now()}_${Math.random().toString(36).slice(2, 8)}.${ext}`;

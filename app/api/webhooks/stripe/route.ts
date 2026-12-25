@@ -42,19 +42,7 @@ export async function POST(req: Request) {
 
     if (event.type === 'checkout.session.completed') {
         const session = event.data.object as Stripe.Checkout.Session;
-
-        // Real inventory is decremented further down, so the hold has to stop counting
-        // or the item is subtracted twice. Done first: if fulfilment throws below, the
-        // hold must not survive. Should this never run, the hold lapses on its own.
         const reservationId = session.metadata?.reservationId;
-        if (reservationId) {
-            try {
-                const consumed = await consumeReservations(reservationId);
-                console.log(`Consumed ${consumed} inventory reservation(s) for ${reservationId}`);
-            } catch (e: any) {
-                console.error('Failed to consume reservations:', e?.message);
-            }
-        }
 
         console.log('=== CHECKOUT SESSION COMPLETED ===');
         console.log('Session ID:', session.id);
@@ -261,6 +249,26 @@ export async function POST(req: Request) {
                 }
             }
 
+            const dedupeKey = chargeId || `session_${session.id}`;
+            const existingOrder = await prisma.order.findFirst({
+                where: { stripeChargeId: dedupeKey },
+                select: { id: true },
+            });
+            if (existingOrder) {
+                console.log(`ℹ️ Duplicate checkout.session.completed ignored for ${dedupeKey} -> Order ${existingOrder.id}`);
+                if (reservationId) await consumeReservations(reservationId).catch(() => {});
+                return NextResponse.json({ received: true, duplicate: true, orderId: existingOrder.id });
+            }
+
+            if (reservationId) {
+                try {
+                    const consumed = await consumeReservations(reservationId);
+                    console.log(`Consumed ${consumed} inventory reservation(s) for ${reservationId}`);
+                } catch (e: any) {
+                    console.error('Failed to consume reservations:', e?.message);
+                }
+            }
+
             // Fee Configuration
             const PLATFORM_FEE_PERCENTAGE = 0.025; // 2.5%
             const PLATFORM_FIXED_FEE = 5.00; // 5 SEK
@@ -278,12 +286,12 @@ export async function POST(req: Request) {
                     feeVat: feeVat,
                     feeNet: feeNet,
                     status: 'PAID',
-                    stripeChargeId: chargeId, // Store for refund tracking
-                    // Shipping Info
+                    stripeChargeId: dedupeKey, // Store for refund tracking & webhook idempotency
+                    // Shipping Info (a local pickup order carries a marker instead of an address)
                     shippingName: shippingName,
-                    shippingAddressLine1: shippingAddress?.line1,
+                    shippingAddressLine1: retrievedSession.metadata?.deliveryMethod === 'pickup' ? 'LOCAL PICKUP' : shippingAddress?.line1,
                     shippingAddressLine2: shippingAddress?.line2,
-                    shippingCity: shippingAddress?.city,
+                    shippingCity: retrievedSession.metadata?.deliveryMethod === 'pickup' ? (retrievedSession.metadata?.pickupCity || null) : shippingAddress?.city,
                     shippingState: shippingAddress?.state,
                     shippingPostalCode: shippingAddress?.postal_code,
                     shippingCountry: shippingAddress?.country,
@@ -385,10 +393,22 @@ export async function POST(req: Request) {
                     // Check if we need to update status
                     const updatedProduct = await prisma.product.findUnique({
                         where: { id: productId },
-                        select: { id: true, inventory: true, status: true }
+                        select: { id: true, inventory: true, status: true, shopId: true, co2Saved: true, price: true }
                     });
 
                     console.log(`Product ${productId} inventory after update:`, updatedProduct?.inventory);
+
+                    if (updatedProduct?.shopId) {
+                        const shopCo2 = (Number(updatedProduct.co2Saved) || 0) * quantity;
+                        const shopPts = Math.max(1, Math.floor((Number(updatedProduct.price) * quantity) / 10));
+                        await prisma.shop.update({
+                            where: { id: updatedProduct.shopId },
+                            data: {
+                                ecoPoints: { increment: shopPts },
+                                ...(shopCo2 > 0 ? { totalCo2Saved: { increment: shopCo2 } } : {}),
+                            },
+                        }).catch(() => {});
+                    }
 
                     if (updatedProduct && updatedProduct.inventory <= 0) {
                         console.log(`Setting product ${productId} status to OUT_OF_STOCK`);
@@ -507,7 +527,7 @@ export async function POST(req: Request) {
                         orderShortId: order.id.slice(-6),
                         items: thankYouItems,
                         total: Number(order.total),
-                        shippingAddress: shippingLines.join('\n') || 'See order details in your account.',
+                        shippingAddress: retrievedSession.metadata?.deliveryMethod === 'pickup' ? `Local pickup in ${retrievedSession.metadata?.pickupCity || 'the seller\'s city'}. The seller will contact you to arrange a time and place. Open your order to see their details and to confirm once you have collected it.` : (shippingLines.join('\n') || 'See order details in your account.'),
                     });
                     console.log('✅ Thank you email sent successfully to', buyerEmail);
                 } catch (emailError: any) {

@@ -10,22 +10,32 @@ import { writeFile, mkdir } from 'fs/promises';
 import { join } from 'path';
 import { existsSync } from 'fs';
 
-const RAG_URL = process.env.RAG_API_URL?.replace(/\/+$/, '') || 'http://localhost:8000';
-const RAG_KEY = process.env.RAG_API_KEY || 'CircuCity-RAG-2024-1a2b3c4d5e6f7g8h9i10j';
+const RAG_URL = process.env.RAG_API_URL?.replace(/\/+$/, '') || 'http://127.0.0.1:3003';
+const RAG_KEY = process.env.RAG_API_KEY || '';
+const CRON_SECRET = process.env.CRON_SECRET || '';
 
 async function notifyRagSync() {
   try {
-    await Promise.all([
-      fetch(`${RAG_URL}/sync/products`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json', 'x-api-key': RAG_KEY },
-        body: JSON.stringify({ trigger: 'product_change', timestamp: new Date().toISOString() }),
-        signal: AbortSignal.timeout(3000),
-      }).catch(() => {}),
-      fetch('http://localhost:3000/api/admin/sync-rag', {
-        signal: AbortSignal.timeout(10000),
-      }).catch(() => {}),
-    ]);
+    const tasks: Promise<unknown>[] = [];
+    if (RAG_KEY) {
+      tasks.push(
+        fetch(`${RAG_URL}/sync/products`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json', 'x-api-key': RAG_KEY },
+          body: JSON.stringify({ trigger: 'product_change', timestamp: new Date().toISOString() }),
+          signal: AbortSignal.timeout(3000),
+        }).catch(() => {})
+      );
+    }
+    if (CRON_SECRET) {
+      tasks.push(
+        fetch('http://127.0.0.1:3005/api/cron/update-rag', {
+          headers: { Authorization: `Bearer ${CRON_SECRET}` },
+          signal: AbortSignal.timeout(10000),
+        }).catch(() => {})
+      );
+    }
+    await Promise.all(tasks);
   } catch {}
 }
 
@@ -345,9 +355,30 @@ export async function deleteProduct(id: string): Promise<ProductState> {
     }
 
     try {
-        await prisma.product.delete({
-            where: { id },
-        });
+        const [orderItems, swaps] = await Promise.all([
+            prisma.orderItem.count({ where: { productId: id } }),
+            prisma.swapProposal.count({ where: { productId: id } }),
+        ]);
+
+        // Items with history are hidden, not deleted, so orders and swaps keep working.
+        if (orderItems > 0 || swaps > 0) {
+            await prisma.$transaction(async (tx) => {
+                const pending = await tx.swapProposal.findMany({ where: { productId: id, status: "pending" } });
+                for (const offer of pending) {
+                    const moved = await tx.swapProposal.updateMany({ where: { id: offer.id, status: "pending" }, data: { status: "declined" } });
+                    if (moved.count === 1) {
+                        await tx.user.update({ where: { id: offer.fromUserId }, data: { ecoPoints: { increment: offer.amount } } });
+                    }
+                }
+                await tx.product.update({ where: { id }, data: { status: "ARCHIVED" } });
+            });
+        } else {
+            await prisma.$transaction([
+                prisma.wishlistItem.deleteMany({ where: { productId: id } }),
+                prisma.review.deleteMany({ where: { productId: id } }),
+                prisma.product.delete({ where: { id } }),
+            ]);
+        }
 
         revalidatePath("/dashboard/seller/products");
         return { message: "Product deleted successfully!", success: true };

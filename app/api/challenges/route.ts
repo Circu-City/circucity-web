@@ -34,7 +34,7 @@ export async function GET() {
           target: 10000,
           current: 0,
           unit: "orders",
-          deadline: new Date(new Date().getFullYear(), 8, 30).toISOString(),
+          deadline: "2027-06-30T23:59:59.000Z",
           badge: "Community Champion",
         },
         {
@@ -54,11 +54,11 @@ export async function GET() {
     // Compute real progress
     const [totalCo2Agg, totalOrders] = await Promise.all([
       prisma.user.aggregate({ _sum: { totalCo2Saved: true } }),
-      prisma.order.count(),
+      prisma.order.count({ where: { status: { in: ["PAID", "SHIPPED", "DELIVERED"] } } }),
     ]);
 
     const totalCo2 = Math.round(Number(totalCo2Agg._sum.totalCo2Saved) || 0);
-    const treesEquivalent = Math.round(totalCo2 / 0.5);
+    const treesEquivalent = Math.round(totalCo2 / 21);
 
     // Update challenge progress with real data
     const updatedChallenges = challenges.map((c: any) => {

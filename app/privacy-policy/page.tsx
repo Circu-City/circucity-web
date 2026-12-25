@@ -52,7 +52,7 @@ export default function PrivacyPolicyPage() {
                         <p className="text-gray-700 leading-relaxed mb-3"><strong>Contact Information:</strong></p>
                         <ul className="list-disc list-inside text-gray-700 space-y-2.5 ml-4">
                             <li>Address: Gruvgatan 17C, 93148 Skellefteå, Sweden</li>
-                            <li>Email: <a href="mailto:circucity2024@gmail.com" className="text-[#2D5F3F] font-medium underline underline-offset-2 decoration-[#2D5F3F] hover:text-[#F4D35E] hover:decoration-[#F4D35E] transition-colors">circucity2024@gmail.com</a> / <a href="mailto:hr@circucity.com" className="text-[#2D5F3F] font-medium underline underline-offset-2 decoration-[#2D5F3F] hover:text-[#F4D35E] hover:decoration-[#F4D35E] transition-colors">hr@circucity.com</a></li>
+                            <li>Email: <a href="mailto:support@circucity.com" className="text-[#2D5F3F] font-medium underline underline-offset-2 decoration-[#2D5F3F] hover:text-[#F4D35E] hover:decoration-[#F4D35E] transition-colors">support@circucity.com</a> / <a href="mailto:hello@circucity.com" className="text-[#2D5F3F] font-medium underline underline-offset-2 decoration-[#2D5F3F] hover:text-[#F4D35E] hover:decoration-[#F4D35E] transition-colors">hello@circucity.com</a></li>
                         </ul>
                     </section>
 
@@ -216,7 +216,7 @@ export default function PrivacyPolicyPage() {
                         </p>
                         <ul className="list-disc list-inside text-gray-700 space-y-2.5 ml-4">
                             <li>Your account settings</li>
-                            <li>Email: <a href="mailto:circucity2024@gmail.com" className="text-[#2D5F3F] font-medium underline underline-offset-2 decoration-[#2D5F3F] hover:text-[#F4D35E] hover:decoration-[#F4D35E] transition-colors">circucity2024@gmail.com</a> / <a href="mailto:hr@circucity.com" className="text-[#2D5F3F] font-medium underline underline-offset-2 decoration-[#2D5F3F] hover:text-[#F4D35E] hover:decoration-[#F4D35E] transition-colors">hr@circucity.com</a></li>
+                            <li>Email: <a href="mailto:support@circucity.com" className="text-[#2D5F3F] font-medium underline underline-offset-2 decoration-[#2D5F3F] hover:text-[#F4D35E] hover:decoration-[#F4D35E] transition-colors">support@circucity.com</a> / <a href="mailto:hello@circucity.com" className="text-[#2D5F3F] font-medium underline underline-offset-2 decoration-[#2D5F3F] hover:text-[#F4D35E] hover:decoration-[#F4D35E] transition-colors">hello@circucity.com</a></li>
                         </ul>
                     </section>
 
@@ -240,7 +240,7 @@ export default function PrivacyPolicyPage() {
                         <p className="text-gray-700 leading-relaxed mb-3"><strong>CircuCity AB:</strong></p>
                         <ul className="list-disc list-inside text-gray-700 space-y-2.5 ml-4">
                             <li>Address: Gruvgatan 17C, 93148 Skellefteå, Sweden</li>
-                            <li>Email: <a href="mailto:circucity2024@gmail.com" className="text-[#2D5F3F] font-medium underline underline-offset-2 decoration-[#2D5F3F] hover:text-[#F4D35E] hover:decoration-[#F4D35E] transition-colors">circucity2024@gmail.com</a> / <a href="mailto:hr@circucity.com" className="text-[#2D5F3F] font-medium underline underline-offset-2 decoration-[#2D5F3F] hover:text-[#F4D35E] hover:decoration-[#F4D35E] transition-colors">hr@circucity.com</a></li>
+                            <li>Email: <a href="mailto:support@circucity.com" className="text-[#2D5F3F] font-medium underline underline-offset-2 decoration-[#2D5F3F] hover:text-[#F4D35E] hover:decoration-[#F4D35E] transition-colors">support@circucity.com</a> / <a href="mailto:hello@circucity.com" className="text-[#2D5F3F] font-medium underline underline-offset-2 decoration-[#2D5F3F] hover:text-[#F4D35E] hover:decoration-[#F4D35E] transition-colors">hello@circucity.com</a></li>
                         </ul>
                         <p className="text-gray-700 leading-relaxed mt-6">
                             This Privacy Policy represents our commitment to protecting your personal data and ensuring transparency in our data processing practices.

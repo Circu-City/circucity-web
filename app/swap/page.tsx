@@ -14,7 +14,7 @@ export default async function SwapMarketPage() {
   const { userId } = await auth();
 
   const products = await prisma.product.findMany({
-    where: { status: 'ACTIVE', inventory: { gt: 0 } },
+    where: { status: 'ACTIVE', moderationStatus: 'APPROVED', inventory: { gt: 0 }, shop: { status: 'ACTIVE' } },
     take: 9,
     orderBy: { createdAt: 'desc' },
     include: { category: true, shop: { select: { ownerId: true, name: true } } },
@@ -28,8 +28,7 @@ export default async function SwapMarketPage() {
     image: getProductImages(p.images)[0] || null,
     category: p.category?.name || 'General',
     seller: p.shop?.name || 'CircuCity Seller',
-    condition: 'Good',
-  }));
+    }));
 
   return (
     <div className="min-h-screen bg-[#F5F0E6]">
@@ -46,7 +45,7 @@ export default async function SwapMarketPage() {
             Swap & <span className="text-[#F4D35E]">Trade</span> Sustainably
           </h1>
           <p className="text-lg md:text-xl text-gray-300 max-w-2xl mx-auto mb-10">
-            Exchange pre-loved items using EcoTokens. Safe escrow — tokens held until both parties confirm delivery.
+            Exchange pre-loved items using EcoTokens. Your tokens are held until you confirm you have the item.
           </p>
           <div className="flex flex-col sm:flex-row items-center justify-center gap-4">
             {userId ? (
@@ -75,13 +74,13 @@ export default async function SwapMarketPage() {
         <div className="max-w-7xl mx-auto px-4">
           <div className="text-center mb-16">
             <h2 className="text-3xl md:text-4xl font-bold text-neutral-900 mb-4">How Swap Works</h2>
-            <p className="text-gray-500 max-w-xl mx-auto">Safe escrow-powered swapping in three steps</p>
+            <p className="text-gray-500 max-w-xl mx-auto">Swapping in three steps</p>
           </div>
           <div className="grid grid-cols-1 md:grid-cols-3 gap-8">
             {[
-              { step: 1, title: 'Make an Offer', desc: 'Browse items, propose a swap with EcoTokens. Tokens are held in escrow until completion.', icon: Zap, color: 'bg-[#FDF8E4]', textColor: 'text-[#D4A373]' },
-              { step: 2, title: 'Ship & Track', desc: 'Both parties ship their items with tracking. Real-time updates on delivery status.', icon: Package, color: 'bg-[#E7F0E9]', textColor: 'text-[#2D5F3F]' },
-              { step: 3, title: 'Inspect & Complete', desc: '72-hour inspection period. Confirm or dispute. Tokens released to seller on completion.', icon: Leaf, color: 'bg-[#E8F8F5]', textColor: 'text-[#1ABC9C]' },
+              { step: 1, title: 'Make an Offer', desc: 'Browse items and offer EcoTokens. They are held while the owner decides.', icon: Zap, color: 'bg-[#FDF8E4]', textColor: 'text-[#D4A373]' },
+              { step: 2, title: 'Hand Over', desc: 'Once accepted, meet to hand the item over or post it with tracking.', icon: Package, color: 'bg-[#E7F0E9]', textColor: 'text-[#2D5F3F]' },
+              { step: 3, title: 'Confirm Receipt', desc: 'Confirm you have the item and the tokens go to the owner.', icon: Leaf, color: 'bg-[#E8F8F5]', textColor: 'text-[#1ABC9C]' },
             ].map((item) => (
               <div key={item.step} className="group bg-white rounded-[2rem] p-8 shadow-sm border border-gray-100 hover:shadow-xl hover:-translate-y-1 transition-all duration-300 text-center">
                 <div className={`w-16 h-16 ${item.color} rounded-2xl flex items-center justify-center mx-auto mb-6 group-hover:scale-110 transition-transform duration-300`}>

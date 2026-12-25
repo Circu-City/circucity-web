@@ -4,7 +4,7 @@ import { Metadata } from 'next';
 
 export const metadata: Metadata = {
     title: 'Eco Tokens - Earn Rewards | CircuCity',
-    description: 'Earn Eco Tokens with every sustainable purchase. Redeem them for exclusive discounts and rewards.',
+    description: 'Earn Eco Tokens for sustainable choices and use them to swap items.',
 };
 
 export default function EcoTokensPage() {
@@ -20,11 +20,14 @@ export default function EcoTokensPage() {
                         Earn <span className="text-[#F4D35E]">Eco Tokens</span>
                     </h1>
                     <p className="text-lg text-gray-300 max-w-2xl mx-auto mb-10">
-                        Every sustainable purchase earns you Eco Tokens. Save them up and redeem for exclusive discounts on future orders.
+                        Every sustainable choice earns you Eco Tokens. Use them to get items in the Swap Market.
                     </p>
                     <div className="flex flex-wrap justify-center gap-4">
-                        <Link href="/products" className="px-8 py-4 bg-[#F4D35E] text-[#2D5F3F] rounded-full font-bold flex items-center gap-2 hover:bg-white transition-all shadow-lg">
-                            Start Earning <ArrowRight className="w-5 h-5" />
+                        <Link href="/redeem-tokens" className="px-8 py-4 bg-[#F4D35E] text-[#2D5F3F] rounded-full font-bold flex items-center gap-2 hover:bg-white transition-all shadow-lg">
+                            My Wallet &amp; Redeem <ArrowRight className="w-5 h-5" />
+                        </Link>
+                        <Link href="/mdu" className="px-8 py-4 bg-white/15 backdrop-blur-sm text-white rounded-full font-bold flex items-center gap-2 hover:bg-white/25 transition-all border border-[#F4D35E]/40">
+                            MDU Student Pilot (+200 Tokens) <Sparkles className="w-5 h-5 text-[#F4D35E]" />
                         </Link>
                         <Link href="/leaderboard" className="px-8 py-4 bg-white/10 backdrop-blur-sm text-white rounded-full font-bold flex items-center gap-2 hover:bg-white/20 transition-all border border-white/20">
                             View Leaderboard <Trophy className="w-5 h-5" />
@@ -42,7 +45,7 @@ export default function EcoTokensPage() {
                         {[
                             { icon: ShoppingBag, title: 'Shop Sustainably', desc: 'Every purchase of eco-friendly products earns you Eco Tokens based on the CO₂ saved.', color: 'bg-[#E7F0E9]', textColor: 'text-[#2D5F3F]' },
                             { icon: Sparkles, title: 'Collect & Grow', desc: 'Tokens accumulate in your account. The more you shop sustainably, the more you earn.', color: 'bg-[#FDF8E4]', textColor: 'text-[#D4A373]' },
-                            { icon: Gift, title: 'Redeem Rewards', desc: 'Use your tokens for exclusive discounts, free shipping, and special offers.', color: 'bg-[#E8F8F5]', textColor: 'text-[#1ABC9C]' },
+                            { icon: Gift, title: 'Swap With Them', desc: 'Offer your tokens for items other members have listed.', color: 'bg-[#E8F8F5]', textColor: 'text-[#1ABC9C]' },
                         ].map((item, i) => (
                             <div key={i} className="bg-white rounded-[2rem] p-8 shadow-sm border border-gray-100 hover:shadow-xl hover:-translate-y-1 transition-all duration-300 text-center">
                                 <div className={`w-16 h-16 ${item.color} rounded-2xl flex items-center justify-center mx-auto mb-6`}>
@@ -74,27 +77,18 @@ export default function EcoTokensPage() {
                 <div className="max-w-4xl mx-auto px-4">
                     <h2 className="text-3xl font-bold text-neutral-900 mb-6">Understanding Eco Tokens</h2>
                     <p className="text-neutral-700 leading-relaxed mb-4">
-                        Eco Tokens are CircuCity's way of rewarding you for making sustainable choices. Every time you purchase a product from our marketplace, you automatically earn tokens based on the environmental impact of your purchase — specifically, the CO₂ saved compared to buying a new, conventionally manufactured equivalent.
+                        Eco Tokens are CircuCity&apos;s way of rewarding sustainable choices.
+                    </p>
+                    <h3 className="text-xl font-bold text-neutral-900 mb-3">How you earn them</h3>
+                    <p className="text-neutral-700 leading-relaxed mb-4">
+                        You earn tokens from purchases, from daily visits, from sharing, from reviewing items you have received, and when someone takes your item in a swap.
+                    </p>
+                    <h3 className="text-xl font-bold text-neutral-900 mb-3">How you use them</h3>
+                    <p className="text-neutral-700 leading-relaxed mb-4">
+                        Offer tokens for items in the Swap Market. They are held while the owner decides and are returned if the offer is declined or cancelled.
                     </p>
                     <p className="text-neutral-700 leading-relaxed mb-4">
-                        For example, buying a second-hand cotton tote bag instead of a new plastic one earns you tokens reflecting the water saved, the plastic avoided, and the carbon footprint reduction from not manufacturing a new product from raw materials.
-                    </p>
-                    <p className="text-neutral-700 leading-relaxed mb-6">
-                        Tokens are calculated automatically and appear in your account within minutes of purchase. You can check your balance anytime on the leaderboard page, where you also see how you rank among other eco-conscious shoppers in the CircuCity community.
-                    </p>
-                    <h3 className="text-xl font-bold text-neutral-900 mb-3">Redeeming Your Tokens</h3>
-                    <p className="text-neutral-700 leading-relaxed mb-4">
-                        Once you have accumulated enough tokens, you can redeem them for a variety of rewards. Each token is worth a small discount, and the more you redeem at once, the bigger the savings. Available rewards include percentage discounts on your next order, free shipping on eligible items, and exclusive access to limited-edition sustainable products.
-                    </p>
-                    <p className="text-neutral-700 leading-relaxed mb-4">
-                        To redeem, simply browse our product catalog and look for items marked with the token discount badge. At checkout, you can apply your token balance to reduce the total price. You can also combine token discounts with seasonal promotions for even greater savings.
-                    </p>
-                    <h3 className="text-xl font-bold text-neutral-900 mb-3">Tracking Your Impact</h3>
-                    <p className="text-neutral-700 leading-relaxed mb-4">
-                        Beyond the rewards, Eco Tokens represent real environmental impact. Every token you earn corresponds to measurable CO₂ savings, water conservation, and waste reduction. Our community dashboard shows the collective impact of all CircuCity shoppers — together, we have saved thousands of kilograms of CO₂ and diverted tons of waste from landfills.
-                    </p>
-                    <p className="text-neutral-700 leading-relaxed">
-                        Ready to start earning? Browse our catalog of sustainable products and make your first eco-friendly purchase today. Every purchase counts, and every token brings you closer to rewards while making a real difference for the planet.
+                        You can also redeem accumulated Eco Tokens in your wallet for single-use discount promo codes valid at checkout, or claim +200 starter tokens when joining the MDU Student Circular Pilot.
                     </p>
                 </div>
             </section>

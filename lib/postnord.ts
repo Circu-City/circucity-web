@@ -449,7 +449,8 @@ class PostNordClient {
 
         // Otherwise fallback to JSON parsing for Base64 enveloped payloads or URLs
         const data = await response.json();
-        const labelEntry = data?.labels?.[0] || data?.labelPrintout?.[0]?.printout;
+        // The reprint endpoint answers with a list: [{ itemIds, printout: { data } }]
+        const labelEntry = (Array.isArray(data) ? data[0]?.printout : undefined) || data?.labels?.[0] || data?.labelPrintout?.[0]?.printout;
         
         const rawLabel: string | undefined = labelEntry?.content || labelEntry?.data || data?.content;
         const labelUrl: string | undefined = labelEntry?.link || labelEntry?.url || data?.link;

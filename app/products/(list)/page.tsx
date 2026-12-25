@@ -75,6 +75,8 @@ export default async function ProductsPage(props: {
     // Construct Prisma query
     const where: Prisma.ProductWhereInput = {
         status: 'ACTIVE',
+        moderationStatus: 'APPROVED',
+        shop: { status: 'ACTIVE' },
         // Search filter - searches in name and description
         ...(searchQuery && {
             OR: [

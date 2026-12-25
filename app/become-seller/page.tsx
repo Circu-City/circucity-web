@@ -66,8 +66,8 @@ export default function BecomeSellerPage() {
                             Become a CircuCity Seller
                         </h2>
                         <p className="text-lg text-gray-600">
-                            Join the world's fastest-growing eco-friendly marketplace.
-                            Turn your sustainable passion into a thriving business.
+                            Give the things you no longer need a second life.
+                            List them for others to buy or swap.
                         </p>
                     </div>
 
@@ -90,7 +90,7 @@ export default function BecomeSellerPage() {
                             </div>
                             <div>
                                 <h3 className="text-lg font-bold text-[#2D5F3F]">Reach Conscious Consumers</h3>
-                                <p className="text-gray-600">Connect directly with millions of shoppers who care about the planet.</p>
+                                <p className="text-gray-600">Connect directly with people who care about the planet.</p>
                             </div>
                         </div>
 
@@ -106,13 +106,6 @@ export default function BecomeSellerPage() {
                         </div>
                     </div>
 
-                    {/* Did you know box */}
-                    <div className="bg-[#2D5F3F] rounded-xl p-8 text-white relative overflow-hidden">
-                        <h4 className="text-xl font-bold mb-2 relative z-10">Did you know?</h4>
-                        <p className="text-gray-200 relative z-10">
-                            Sellers on CircuCity see an average of <span className="font-bold">40% growth</span> in their first 3 months.
-                        </p>
-                    </div>
                 </div>
 
                 {/* Right Column: Form Card */}

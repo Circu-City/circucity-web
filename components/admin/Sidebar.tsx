@@ -16,13 +16,17 @@ import {
     MessageSquare,
     Bot,
     VoteIcon,
-    Target
+    Target,
+    RefreshCw,
+    GraduationCap
 } from 'lucide-react';
 import { cn } from '@/lib/utils';
 
 const menuItems = [
     { name: 'Overview', href: '/dashboard/admin', icon: LayoutDashboard },
+    { name: 'MDU Pilot', href: '/dashboard/admin/pilot', icon: GraduationCap },
     { name: 'Orders', href: '/dashboard/admin/orders', icon: ShoppingBag },
+    { name: 'Swap Disputes', href: '/dashboard/admin/swaps', icon: RefreshCw },
     { name: 'Sellers', href: '/dashboard/admin/sellers', icon: Users },
     { name: 'User Management', href: '/dashboard/admin/users', icon: Users },
     { name: 'Moderation', href: '/dashboard/admin/products', icon: Package },

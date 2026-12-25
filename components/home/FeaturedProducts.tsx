@@ -24,7 +24,9 @@ async function getFeaturedProducts(): Promise<SerializedProduct[]> {
         let products = await prisma.product.findMany({
             where: {
                 isFeatured: true,
-                status: 'ACTIVE'
+                status: 'ACTIVE',
+                moderationStatus: 'APPROVED',
+                shop: { status: 'ACTIVE' }
             },
             take: 4,
             orderBy: { createdAt: 'desc' },
@@ -36,7 +38,11 @@ async function getFeaturedProducts(): Promise<SerializedProduct[]> {
         // Fallback to latest products if no featured ones found
         if (products.length === 0) {
             products = await prisma.product.findMany({
-                where: { status: 'ACTIVE' },
+                where: {
+                    status: 'ACTIVE',
+                    moderationStatus: 'APPROVED',
+                    shop: { status: 'ACTIVE' }
+                },
                 take: 4,
                 orderBy: { createdAt: 'desc' },
                 include: {

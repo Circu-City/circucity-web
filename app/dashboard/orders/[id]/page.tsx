@@ -9,9 +9,11 @@ import Image from 'next/image';
 import { ReceiptPrinter } from '@/components/orders/ReceiptPrinter';
 import { OrderTracker } from '@/components/orders/OrderTracker';
 import { CancelOrderButton } from '@/components/orders/CancelOrderButton';
+import { ReportOrderIssueButton } from '@/components/orders/ReportOrderIssueButton';
 import PaySwapShipping from '@/components/orders/PaySwapShipping';
 import ShipmentTracker from '@/components/shipment/ShipmentTracker';
 import { formatPrice } from '@/lib/pricing';
+import ConfirmPickupButton from '@/components/orders/ConfirmPickupButton';
 import { getProductImages } from '@/lib/utils';
 
 export default async function OrderDetailsPage(props: { params: Promise<{ id: string }> }) {
@@ -46,6 +48,12 @@ export default async function OrderDetailsPage(props: { params: Promise<{ id: st
     if (!order) {
         notFound();
     }
+
+    const isPickup = order.shippingAddressLine1 === 'LOCAL PICKUP';
+    const pickupShop = isPickup && order.items[0]?.product?.shopId
+        ? await prisma.shop.findUnique({ where: { id: order.items[0].product.shopId }, select: { name: true, ownerId: true } })
+        : null;
+    const pickupSeller = pickupShop ? await prisma.user.findUnique({ where: { id: pickupShop.ownerId }, select: { email: true } }) : null;
 
     // Transform for client component
     const orderData = {
@@ -105,6 +113,7 @@ export default async function OrderDetailsPage(props: { params: Promise<{ id: st
                                     {order.status}
                                 </Badge>
                                 <CancelOrderButton orderId={order.id} status={order.status as any} />
+                                <ReportOrderIssueButton orderId={order.id} status={order.status} />
                             </div>
                         </div>
 
@@ -217,7 +226,14 @@ export default async function OrderDetailsPage(props: { params: Promise<{ id: st
                                 <h3 className="font-semibold text-gray-900 mb-4 flex items-center gap-2">
                                     <MapPin className="w-4 h-4 text-gray-500" /> Shipping Address
                                 </h3>
-                                {order.shippingAddressLine1 ? (
+                                {isPickup ? (
+                                    <div className="text-sm text-gray-600 space-y-2">
+                                        <p className="font-medium text-gray-900">Local pickup in {order.shippingCity}</p>
+                                        <p>Seller: {pickupShop?.name}{pickupSeller?.email ? ' (' + pickupSeller.email + ')' : ''}. Contact them to agree a time and place.</p>
+                                        {order.status === 'PAID' && <ConfirmPickupButton orderId={order.id} />}
+                                        {order.status === 'DELIVERED' && <p className="text-green-700 font-medium">Collected. Thank you!</p>}
+                                    </div>
+                                ) : order.shippingAddressLine1 ? (
                                     <address className="not-italic text-sm text-gray-600 space-y-1">
                                         <p className="font-medium text-gray-900">{order.shippingName}</p>
                                         <p>{order.shippingAddressLine1}</p>

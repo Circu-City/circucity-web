@@ -24,6 +24,14 @@ const nextConfig: NextConfig = {
     cpus: 1,
     viewTransition: true,
   },
+  async redirects() {
+    return [
+      { source: '/shop', destination: '/shops', permanent: true },
+      { source: "/help", destination: "/help-center", permanent: true },
+      { source: "/faq", destination: "/help-center", permanent: true },
+      { source: "/contact", destination: "/help-center", permanent: true },
+    ]
+  },
   async headers() {
     return [
       {

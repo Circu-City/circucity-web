@@ -187,7 +187,7 @@ export default async function SellerOrderDetailsPage({
                     )}
 
                     {/* Shipment Section */}
-                    {order.status === 'PAID' && !shippingNotPaid && order.shipments.length === 0 && (
+                    {order.status === 'PAID' && !shippingNotPaid && order.shipments.length === 0 && order.shippingAddressLine1 !== 'LOCAL PICKUP' && (
                         <div className="bg-blue-50 border border-blue-200 rounded-lg p-6">
                             <div className="flex items-start gap-3 mb-4">
                                 <Package className="h-6 w-6 text-blue-600 mt-1" />
@@ -205,7 +205,7 @@ export default async function SellerOrderDetailsPage({
                     )}
 
                     {/* Create Shipment Form */}
-                    {order.status === 'PAID' && !shippingNotPaid && order.shipments.length === 0 && (
+                    {order.status === 'PAID' && !shippingNotPaid && order.shipments.length === 0 && order.shippingAddressLine1 !== 'LOCAL PICKUP' && (
                         <div>
                             <h2 className="text-xl font-semibold text-gray-900 mb-4">
                                 Create Shipment
@@ -298,7 +298,11 @@ export default async function SellerOrderDetailsPage({
                             </div>
                             <div className="p-6">
                                 <p className="font-medium text-gray-900">{order.shippingName}</p>
-                                <p className="text-gray-600 mt-2">{order.shippingAddressLine1}</p>
+                                {order.shippingAddressLine1 === 'LOCAL PICKUP' ? (
+                                    <p className="text-gray-600 mt-2">Local pickup in {order.shippingCity}. No shipping is needed. Contact the buyer ({order.user?.email}) to arrange a time and place. The order is marked delivered when the buyer confirms collection.</p>
+                                ) : (
+                                    <p className="text-gray-600 mt-2">{order.shippingAddressLine1}</p>
+                                )}
                                 {order.shippingAddressLine2 && (
                                     <p className="text-gray-600">{order.shippingAddressLine2}</p>
                                 )}

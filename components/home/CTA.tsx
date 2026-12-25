@@ -15,7 +15,7 @@ export function CTA() {
                             Start Your <span className="text-[#F4D35E]">Sustainable Journey Today</span>
                         </h2>
                         <p className="text-gray-300 text-lg md:text-xl mb-10 max-w-2xl mx-auto">
-                            Join thousands of conscious consumers making a difference with every purchase.
+                            Find pre-loved goods from sellers on CircuCity and give them a second life.
                         </p>
                         <div className="flex flex-col sm:flex-row items-center justify-center gap-4">
                             <Link href="/products" className="px-8 py-4 bg-[#F4D35E] text-[#2D5F3F] rounded-full font-bold flex items-center justify-center gap-2 hover:bg-white transition-all shadow-lg w-full sm:w-auto">

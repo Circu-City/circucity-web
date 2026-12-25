@@ -136,7 +136,7 @@ export default function ReturnPolicyPage() {
                         <ul className="list-disc list-inside text-gray-700 space-y-2.5 ml-4 mb-5">
                             <li>Visit our Help Centre</li>
                             <li>Contact customer support via your account</li>
-                            <li>Email: <a href="mailto:circucity2024@gmail.com" className={linkClass}>circucity2024@gmail.com</a> or <a href="mailto:hr@circucity.com" className={linkClass}>hr@circucity.com</a></li>
+                            <li>Email: <a href="mailto:support@circucity.com" className={linkClass}>support@circucity.com</a> or <a href="mailto:hello@circucity.com" className={linkClass}>hello@circucity.com</a></li>
                         </ul>
                         <p className="text-gray-700 leading-relaxed mb-5">
                             We aim to resolve issues fairly and promote trust in the circular economy.

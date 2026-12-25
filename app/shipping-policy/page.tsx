@@ -21,7 +21,7 @@ export default function ShippingPolicyPage() {
                     {/* Introduction */}
                     <section className="pb-6">
                         <p className="text-gray-700 leading-relaxed mb-5">
-                            <strong>CircuCity AB.</strong> Last updated: February 13, 2026
+                            <strong>CircuCity AB.</strong> Last updated: December 7, 2026
                         </p>
                         <p className="text-gray-700 leading-relaxed mb-5">
                             At CircuCity, we make shipping second-hand items simple, reliable, and as sustainable as possible. As a peer-to-peer circular marketplace, CircuCity integrates secure payment and logistics partners to handle transactions between buyers and sellers in Sweden and potentially other EU/EEA countries (features expanding over time).
@@ -89,8 +89,8 @@ export default function ShippingPolicyPage() {
                     <section className="pt-6 pb-6">
                         <h2 className="text-2xl font-bold text-[#2D5F3F] mb-6">4. Costs & Who Pays</h2>
                         <ul className="list-disc list-inside text-gray-700 space-y-2.5 ml-4">
-                            <li><strong>Shipping Fees:</strong> Calculated at checkout based on item weight/dimensions, destination, and chosen provider. Fees are transparent and added to the buyer's total.</li>
-                            <li><strong>Who Pays:</strong> Buyer covers shipping unless the seller offers free shipping (optional).</li>
+                            <li><strong>Shipping Fees &amp; 25% VAT at Checkout:</strong> Calculated based on parcel weight/dimensions (per seller shipment), destination, and chosen carrier. Shipping and handling fees displayed prior to payment are subject to <strong>25% Swedish VAT (moms) added automatically at checkout</strong> and remitted by CircuCity AB.</li>
+                            <li><strong>Who Pays:</strong> The buyer pays the shipping cost shown at checkout.</li>
                             <li><strong>Insurance:</strong> Most integrated options include basic insurance (e.g., up to a certain value like 500–5000 SEK depending on provider). For higher-value items, additional insurance may be available.</li>
                             <li><strong>Returns:</strong> If a return is approved (see Return Policy), return shipping is usually paid by the buyer unless the seller agrees otherwise or the issue is seller-fault.</li>
                         </ul>
@@ -135,7 +135,7 @@ export default function ShippingPolicyPage() {
                             <li>Visit our Help Centre</li>
                             <li>Check your order for tracking and details</li>
                             <li>Contact customer support via your account</li>
-                            <li>Email: <a href="mailto:circucity2024@gmail.com" className={linkClass}>circucity2024@gmail.com</a> or <a href="mailto:hr@circucity.com" className={linkClass}>hr@circucity.com</a></li>
+                            <li>Email: <a href="mailto:support@circucity.com" className={linkClass}>support@circucity.com</a> or <a href="mailto:hello@circucity.com" className={linkClass}>hello@circucity.com</a></li>
                         </ul>
                         <p className="text-gray-700 leading-relaxed mb-5">
                             We're committed to efficient, low-impact shipping that keeps items circulating in the circular economy. Happy trading!

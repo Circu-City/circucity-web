@@ -34,7 +34,7 @@ export function ProductReviews({ productId }: { productId: string }) {
         setReviews(prev => [data.review, ...prev]);
         setComment("");
         setRating(5);
-        toast.success(data.tokenMessage || "Review submitted! +50 tokens");
+        toast.success(data.tokenMessage || "Review submitted!");
       } else {
         toast.error(data.error || "Failed to submit review");
       }
@@ -64,7 +64,7 @@ export function ProductReviews({ productId }: { productId: string }) {
           className="w-full px-4 py-2.5 rounded-xl border border-gray-200 focus:border-[#2D5F3F] outline-none text-sm resize-none mb-3" />
         <button onClick={submitReview} disabled={submitting}
           className="flex items-center gap-2 px-5 py-2.5 bg-[#2D5F3F] text-white rounded-xl font-bold text-sm hover:bg-[#1a3a28] disabled:opacity-50">
-          <Send className="w-4 h-4" /> {submitting ? 'Submitting...' : 'Submit Review (+50 tokens)'}
+          <Send className="w-4 h-4" /> {submitting ? 'Submitting...' : 'Submit Review'}
         </button>
       </div>
 

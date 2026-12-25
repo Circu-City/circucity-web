@@ -2,80 +2,45 @@ import { NextResponse } from "next/server";
 import { auth } from "@clerk/nextjs/server";
 import prisma from "@/lib/prisma";
 
+// Only bonuses the server can limit by itself. Review bonuses are granted by the reviews API.
+const BONUSES = {
+  login: { amount: 10, field: "lastLoginDate", label: "daily login" },
+  share: { amount: 25, field: "lastShareDate", label: "sharing" },
+} as const;
+
 export async function POST(req: Request) {
   try {
     const { userId } = await auth();
     if (!userId) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
 
     const body = await req.json().catch(() => ({}));
-    const action = body.action || 'login';
-
-    if (action === 'login') {
-      const today = new Date().toISOString().substring(0, 10);
-      const user = await prisma.user.findUnique({ where: { id: userId }, select: { ecoPoints: true, lastLoginDate: true } });
-
-      if (!user) return NextResponse.json({ error: "User not found" }, { status: 404 });
-
-      const lastLogin = user.lastLoginDate ? new Date(user.lastLoginDate).toISOString().substring(0, 10) : null;
-      if (lastLogin === today) {
-        return NextResponse.json({ success: true, ecoPoints: Number(user.ecoPoints), bonusAwarded: false });
-      }
-
-      const bonus = 10;
-      await prisma.user.update({
-        where: { id: userId },
-        data: { ecoPoints: { increment: bonus }, lastLoginDate: new Date() },
-      });
-
-      return NextResponse.json({
-        success: true,
-        ecoPoints: Number(user.ecoPoints) + bonus,
-        bonusAwarded: true,
-        bonus,
-        message: `+${bonus} tokens for daily login!`,
-      });
+    const action = (body.action || "login") as keyof typeof BONUSES;
+    if (!Object.prototype.hasOwnProperty.call(BONUSES, action)) {
+      return NextResponse.json({ error: "Invalid action" }, { status: 400 });
     }
+    const { amount, field, label } = BONUSES[action];
 
-    if (action === 'review') {
-      const bonus = 50;
-      const user = await prisma.user.findUnique({ where: { id: userId }, select: { ecoPoints: true } });
-      if (!user) return NextResponse.json({ error: "User not found" }, { status: 404 });
+    const startOfDay = new Date();
+    startOfDay.setUTCHours(0, 0, 0, 0);
 
-      await prisma.user.update({
-        where: { id: userId },
-        data: { ecoPoints: { increment: bonus } },
-      });
+    // One conditional update, so parallel requests cannot collect the bonus twice.
+    const awarded = await prisma.user.updateMany({
+      where: { id: userId, OR: [{ [field]: null }, { [field]: { lt: startOfDay } }] },
+      data: { ecoPoints: { increment: amount }, [field]: new Date() },
+    });
 
-      return NextResponse.json({
-        success: true,
-        ecoPoints: Number(user.ecoPoints) + bonus,
-        bonusAwarded: true,
-        bonus,
-        message: `+${bonus} tokens for writing a review!`,
-      });
-    }
+    const user = await prisma.user.findUnique({ where: { id: userId }, select: { ecoPoints: true } });
+    if (!user) return NextResponse.json({ error: "User not found" }, { status: 404 });
 
-    if (action === 'share') {
-      const bonus = 25;
-      const user = await prisma.user.findUnique({ where: { id: userId }, select: { ecoPoints: true } });
-      if (!user) return NextResponse.json({ error: "User not found" }, { status: 404 });
-
-      await prisma.user.update({
-        where: { id: userId },
-        data: { ecoPoints: { increment: bonus } },
-      });
-
-      return NextResponse.json({
-        success: true,
-        ecoPoints: Number(user.ecoPoints) + bonus,
-        bonusAwarded: true,
-        bonus,
-        message: `+${bonus} tokens for sharing!`,
-      });
-    }
-
-    return NextResponse.json({ error: "Invalid action" }, { status: 400 });
-  } catch (e: any) {
-    return NextResponse.json({ error: e.message }, { status: 500 });
+    const bonusAwarded = awarded.count === 1;
+    return NextResponse.json({
+      success: true,
+      ecoPoints: Number(user.ecoPoints),
+      bonusAwarded,
+      ...(bonusAwarded && { bonus: amount, message: `+${amount} tokens for ${label}!` }),
+    });
+  } catch (e) {
+    console.error("Earn tokens failed:", e);
+    return NextResponse.json({ error: "Something went wrong" }, { status: 500 });
   }
 }

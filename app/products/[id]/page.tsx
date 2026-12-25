@@ -80,6 +80,12 @@ export default async function ProductPage(props: { params: Promise<{ id: string 
         notFound();
     }
 
+    const ratings = await prisma.review.aggregate({
+        where: { productId: product.id },
+        _avg: { rating: true },
+        _count: true,
+    });
+
     const mainImage = getProductImages(product.images)[0] || '/placeholder.png'; // Assuming images array
 
     // Fetch related products (same category, different ID)
@@ -159,7 +165,7 @@ export default async function ProductPage(props: { params: Promise<{ id: string 
                         <div className="flex gap-2 mb-4">
                             <Badge className="bg-[#2D5F3F] hover:bg-[#152a22] text-white px-3 py-1 text-sm font-normal rounded-full">
                                 <Leaf className="w-3 h-3 mr-1.5 inline-block" />
-                                Eco-Conscious Certified
+                                Eco-Conscious
                             </Badge>
                             {/* Dynamic Condition Badge */}
                             {(product as any).condition && (product as any).condition !== 'NEW' && (
@@ -174,16 +180,16 @@ export default async function ProductPage(props: { params: Promise<{ id: string 
                             {product.name}
                         </h1>
 
-                        {/* Reviews (Placeholder) */}
+                        {/* Rating from real reviews only */}
                         <div className="flex items-center mb-6 space-x-2">
-                            <div className="flex text-yellow-400">
-                                {[...Array(5)].map((_, i) => (
-                                    <svg key={i} className="w-5 h-5 fill-current" viewBox="0 0 24 24">
-                                        <path d="M12 17.27L18.18 21l-1.64-7.03L22 9.24l-7.19-.61L12 2 9.19 8.63 2 9.24l5.46 4.73L5.82 21z" />
-                                    </svg>
-                                ))}
-                            </div>
-                            <span className="text-sm text-gray-500 font-medium">4.8 (124 reviews)</span>
+                            {ratings._count > 0 ? (
+                                <>
+                                    <span className="text-yellow-500 text-lg" aria-hidden="true">★</span>
+                                    <span className="text-sm text-gray-500 font-medium">{(ratings._avg.rating ?? 0).toFixed(1)} ({ratings._count} {ratings._count === 1 ? 'review' : 'reviews'})</span>
+                                </>
+                            ) : (
+                                <span className="text-sm text-gray-400">No reviews yet</span>
+                            )}
                         </div>
 
                         {/* Price */}
@@ -238,15 +244,15 @@ export default async function ProductPage(props: { params: Promise<{ id: string 
                         <div className="grid grid-cols-3 gap-4 mt-8">
                             <div className="flex flex-col items-center text-center p-4 bg-white rounded-xl border border-gray-100 shadow-sm">
                                 <ShieldCheck className="w-6 h-6 text-[#2D5F3F] mb-2" />
-                                <span className="text-xs font-medium text-gray-600">Certified Organic</span>
+                                <span className="text-xs font-medium text-gray-600">Buyer Protection</span>
                             </div>
                             <div className="flex flex-col items-center text-center p-4 bg-white rounded-xl border border-gray-100 shadow-sm">
                                 <Truck className="w-6 h-6 text-[#2D5F3F] mb-2" />
-                                <span className="text-xs font-medium text-gray-600">Free Shipping</span>
+                                <span className="text-xs font-medium text-gray-600">Tracked Delivery</span>
                             </div>
                             <div className="flex flex-col items-center text-center p-4 bg-white rounded-xl border border-gray-100 shadow-sm">
                                 <RotateCcw className="w-6 h-6 text-[#2D5F3F] mb-2" />
-                                <span className="text-xs font-medium text-gray-600">Easy Returns</span>
+                                <span className="text-xs font-medium text-gray-600">Return Policy</span>
                             </div>
                         </div>
                     </div>

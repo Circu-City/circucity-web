@@ -6,7 +6,6 @@ import { SwapMarketPromo } from "@/components/home/SwapMarketPromo";
 import { FeaturedProducts } from "@/components/home/FeaturedProducts";
 import { PromoBanners } from "@/components/home/PromoBanners";
 import { Categories } from "@/components/home/Categories";
-import { Testimonials } from "@/components/home/Testimonials";
 import { CTA } from "@/components/home/CTA";
 import { Partner } from "@/components/home/Partner";
 import { auth } from "@clerk/nextjs/server";
@@ -30,7 +29,6 @@ export default async function Home() {
             <FeaturedProducts />
             <PromoBanners />
             <Categories />
-            <Testimonials />
             {!isSeller && <Partner />}
             <CTA />
         </>

@@ -44,9 +44,11 @@ export default async function ShopPage({ params }: { params: Promise<{ id: strin
 
   // Track store view
   try {
-    await prisma.productView.create({
-      data: { productId: shop.products[0]?.id || 'placeholder', shopId: shop.id },
-    });
+    if (shop.products[0]?.id) {
+      await prisma.productView.create({
+        data: { productId: shop.products[0].id, shopId: shop.id },
+      });
+    }
   } catch { /* view tracking is non-critical */ }
 
   const totalReviews = shop.products.reduce((s, p) => s + p.reviews.length, 0);
