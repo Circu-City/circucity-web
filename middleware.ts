@@ -44,8 +44,10 @@ export default clerkMiddleware(async (auth, req) => {
     const isServerAction = req.method === 'POST' && req.headers.has('next-action');
 
     if (isMutatingApi || isServerAction) {
-        const ip = req.headers.get('x-forwarded-for')?.split(',')[0]?.trim()
-            || req.headers.get('x-real-ip')
+        // nginx sets X-Real-IP from the socket; the first X-Forwarded-For hop is client-controlled.
+        const xff = req.headers.get('x-forwarded-for')?.split(',').map(x => x.trim()).filter(Boolean);
+        const ip = req.headers.get('x-real-ip')
+            || (xff && xff[xff.length - 1])
             || 'unknown';
         if (isRateLimited(ip, isServerAction ? `action:${pathname}` : pathname, isServerAction ? 25 : 30)) {
             return new NextResponse(JSON.stringify({ success: false, error: 'Too many requests' }), {

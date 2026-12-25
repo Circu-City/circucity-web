@@ -33,6 +33,15 @@ export async function registerShop(formData: FormData): Promise<RegisterShopStat
             message: "Missing required fields: Shop Name and Description."
         };
     }
+    if (shopName.trim().length < 2 || shopName.length > 80 || description.length > 2000) {
+        return { success: false, message: "Shop name must be 2 to 80 characters and the description under 2000." };
+    }
+    if (sellerType !== 'PRIVATE' && sellerType !== 'BUSINESS') {
+        return { success: false, message: "Please choose a seller type." };
+    }
+    if (organizationNumber && !/^[0-9A-Za-z\- ]{4,20}$/.test(organizationNumber)) {
+        return { success: false, message: "Organisation number looks invalid." };
+    }
 
     try {
         // Check if user already has a shop
@@ -56,7 +65,14 @@ export async function registerShop(formData: FormData): Promise<RegisterShopStat
             const userWithEmail = await tx.user.findUnique({ where: { email: safeEmail } });
 
             if (userWithEmail && userWithEmail.id !== userId) {
-                // If the email exists under a different ID, archive the old email so the new Clerk user can claim it safely
+                // Never take over an account that has real activity; only archive empty leftovers (seed / desynced rows).
+                const [theirShop, theirOrders] = await Promise.all([
+                    tx.shop.count({ where: { ownerId: userWithEmail.id } }),
+                    tx.order.count({ where: { userId: userWithEmail.id } }),
+                ]);
+                if (theirShop > 0 || theirOrders > 0) {
+                    throw new Error('EMAIL_IN_USE');
+                }
                 await tx.user.update({
                     where: { id: userWithEmail.id },
                     data: {
@@ -109,6 +125,9 @@ export async function registerShop(formData: FormData): Promise<RegisterShopStat
 
     } catch (error) {
         console.error("Failed to register shop:", error);
+        if (error instanceof Error && error.message === 'EMAIL_IN_USE') {
+            return { success: false, message: "An account with this email already exists. Please sign in with your original method or contact support." };
+        }
         return {
             success: false,
             message: "Failed to register shop. Please try again. " + (error instanceof Error ? error.message : "")
