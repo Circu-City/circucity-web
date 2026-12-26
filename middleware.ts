@@ -66,7 +66,8 @@ export default clerkMiddleware(async (auth, req) => {
         const path = new URL(req.url, 'http://placeholder').pathname + new URL(req.url, 'http://placeholder').search;
         const baseUrl = proto + '://' + host;
         const returnBackUrl = baseUrl + path;
-        const signInUrl = new URL('/sign-in', req.url);
+        // New sellers have no account yet, so send them to sign-up rather than "Welcome back".
+        const signInUrl = new URL(pathname.startsWith('/become-seller') ? '/sign-up' : '/sign-in', req.url);
         signInUrl.searchParams.set('redirect_url', returnBackUrl);
         const redir = NextResponse.redirect(signInUrl);
         if (isMduLanding) {

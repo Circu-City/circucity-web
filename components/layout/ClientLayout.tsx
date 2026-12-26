@@ -50,6 +50,8 @@ export function ClientLayout({ children, isAdmin = false, isSeller = false }: { 
 
     const isSellerDashboard = pathname?.startsWith('/dashboard/seller');
     const isAdminDashboard = pathname?.startsWith('/dashboard/admin');
+    // Keep the account pages light and free of anything covering the form.
+    const isAuthPage = pathname?.startsWith('/sign-up') || pathname?.startsWith('/sign-in');
 
     if (isSellerDashboard) {
         return (
@@ -72,8 +74,8 @@ export function ClientLayout({ children, isAdmin = false, isSeller = false }: { 
                 </PageTransition>
             </main>
             {!isAdminDashboard && <Footer />}
-            <RagChatWidget />
-            <FloatingCart />
+            {!isAuthPage && <RagChatWidget />}
+            {!isAuthPage && <FloatingCart />}
         </div>
     );
 }

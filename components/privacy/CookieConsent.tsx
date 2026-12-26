@@ -1,11 +1,13 @@
 "use client";
 
 import { useState, useEffect } from 'react';
+import { usePathname } from 'next/navigation';
 import { Button } from '@/components/ui/button';
 import { X } from 'lucide-react';
 
 export function CookieConsent() {
     const [show, setShow] = useState(false);
+    const pathname = usePathname();
 
     useEffect(() => {
         // Check if user has already made a choice
@@ -27,7 +29,9 @@ export function CookieConsent() {
         setShow(false);
     };
 
-    if (!show) return null;
+    // The banner would cover the sign-up form on a phone. No optional cookies load until someone accepts,
+    // so it can wait for the next page.
+    if (!show || pathname?.startsWith('/sign-up') || pathname?.startsWith('/sign-in')) return null;
 
     return (
         <div className="fixed bottom-0 left-0 right-0 bg-[#2D5F3F] text-white p-4 z-50 shadow-lg animate-in slide-in-from-bottom">
