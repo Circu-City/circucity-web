@@ -20,18 +20,26 @@ export function SignUpTracker({ referral }: { referral?: string }) {
             navigator.sendBeacon?.(`/api/analytics/track?step=${step}&s=${s}`, JSON.stringify({ page: `/sign-up#${step}` }));
         };
         const check = () => {
-            if (document.querySelector('.cl-signUp-root input[name="emailAddress"]')) send('form-shown');
+            const email = document.querySelector<HTMLElement>('.cl-signUp-root input[name="emailAddress"]');
+            if (email?.offsetParent) send('form-shown');
             if (document.querySelector('.cl-otpCodeField, .cl-signUp-emailAddressCode')) send('code-asked');
         };
         const observer = new MutationObserver(check);
-        observer.observe(document.body, { childList: true, subtree: true });
+        observer.observe(document.body, { childList: true, subtree: true, attributes: true, attributeFilter: ['hidden'] });
         check();
+        // Seller page: which parts were scrolled to, and which button was pressed.
+        const seen = new IntersectionObserver((entries) => {
+            for (const e of entries) if (e.isIntersecting) send(`saw-${(e.target as HTMLElement).dataset.seen}`);
+        });
+        document.querySelectorAll('[data-seen]').forEach((el) => seen.observe(el));
         const onFocus = (e: FocusEvent) => {
             const name = (e.target as HTMLInputElement | null)?.name;
             if (name === 'emailAddress' || name === 'password') send(`${name}-touched`);
         };
         const onClick = (e: MouseEvent) => {
             const el = e.target as Element | null;
+            const shop = el?.closest?.<HTMLElement>('[data-open-shop]');
+            if (shop) send(`open-shop-${shop.dataset.openShop}`);
             if (el?.closest?.('.cl-formButtonPrimary')) send('continue-pressed');
             if (el?.closest?.('.cl-socialButtonsBlockButton')) send('google-pressed');
         };
@@ -41,6 +49,7 @@ export function SignUpTracker({ referral }: { referral?: string }) {
         document.addEventListener('visibilitychange', onHide);
         return () => {
             observer.disconnect();
+            seen.disconnect();
             document.removeEventListener('focusin', onFocus);
             document.removeEventListener('click', onClick, true);
             document.removeEventListener('visibilitychange', onHide);
